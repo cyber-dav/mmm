@@ -42,12 +42,12 @@ Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anter
 - Se reconocen cabeceras en español e inglés. Si una no se reconoce, se indica en `columns`.
 - Se ignoran el título inicial y las filas de total.
 - `rules` reparte campañas entre canales según su nombre; gana la primera regla que coincide.
-- Una moneda distinta a la del cliente se rechaza. **Pendiente:** convertir, porque un mismo cliente puede tener cada cuenta publicitaria en una moneda.
-- En Google, si las campañas suman menos que el total de la cuenta, se rechaza: el informe tiene un filtro y faltan campañas pausadas o eliminadas. Meta no incluye ese total, así que no se puede comprobar.
+- Si la cuenta publicitaria usa otra moneda, se indica en `currency` y se convierte el gasto con `exchange_rate`, un cambio fijo, o con `exchange_rate_file`, un CSV con columnas `fecha` y `cambio` (cuánto vale una unidad en la moneda del cliente). Mejor el segundo: el cambio varía mucho en dos años. Sin esas opciones, otra moneda se rechaza.
+- En Google, si las campañas suman menos que el total de la cuenta, se rechaza, salvo que se indique `partial: true` porque se han dejado fuera a propósito: el informe tiene un filtro y faltan campañas pausadas o eliminadas. Meta no incluye ese total, así que no se puede comprobar.
 - Cómo exportar por día: en Meta, Desglose > Por tiempo > Día; en Google, Segmentar > Tiempo > Día.
 - En Meta solo se leen compras como conversiones, no la columna «Resultados», que cambia de significado según la campaña.
 
-> **Verificado en parte (2026-12-30):** las cabeceras, los números y los totales de una descarga real en español de cada plataforma se leen bien. Falta comprobar una descarga desglosada por día.
+> **Verificado (2026-12-30)** con una descarga real en español de cada plataforma, de un mes y por día: las sumas coinciden con el total mensual descargado aparte. No se ha probado con informes en inglés ni con exportaciones de dos años.
 
 ## Números y fechas
 
@@ -67,6 +67,8 @@ Se aceptan `1.234,56` y `1,234.56`. Si no se puede distinguir (`1.234` puede ser
 | Canales que se mueven a la vez | Correlación superior a 0,9 | No |
 | Cambio brusco de medición | Las conversiones por clic o las impresiones por euro se doblan o caen a la mitad de forma duradera | No |
 | Periodos sin gasto o sin ventas | Algún cero | No |
+| Campañas fuera a propósito | `partial: true` | No |
+| Total sin comprobar | El informe de Google no trae la fila «Total: Cuenta» y podrían faltar campañas | No |
 | Informe incompleto | Empieza después o acaba antes que las ventas | No |
 
 Los umbrales son criterio nuestro, no un estándar, y se revisarán con datos reales.

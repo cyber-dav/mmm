@@ -183,3 +183,47 @@ def test_cli_ingest_and_synth(tmp_path: Path) -> None:
     synth = ["synth", "--out-dir", str(tmp_path / "s"), "--scenario"]
     assert runner.invoke(app, [*synth, "short"]).exit_code == 0
     assert runner.invoke(app, [*synth, "nope"]).exit_code == 1
+
+
+def test_google_export_without_account_total_warns(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    assert "unverified_total" in codes(build_dataset(config(), tmp_path).issues, "warning")
+
+    text = (folder / "google.csv").read_text()
+    (folder / "google.csv").write_text(text + "Total: Account,,210.0,210\n")
+    assert "unverified_total" not in codes(build_dataset(config(), tmp_path).issues)
+
+
+def test_spend_in_another_currency_is_converted_by_date(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    meta = (folder / "meta.csv").read_text().replace("EUR", "USD")
+    (folder / "meta.csv").write_text(meta)
+    source = {"platform": "meta_ads", "file": "meta.csv", "channel": "meta_ads", "currency": "USD"}
+
+    fixed = build_dataset(config(sources=[{**source, "exchange_rate": 2}]), tmp_path)
+    assert fixed.table["meta_ads_gasto"].iloc[0] == pytest.approx(2 * 73.5)
+
+    start = fixed.table["fecha"].iloc[0]
+    rates = f"fecha,cambio\n{start.date()},2.5\n{(start + pd.Timedelta(days=7)).date()},3.5\n"
+    (folder / "cambio.csv").write_text(rates + f"{(start + pd.Timedelta(days=14)).date()},4.5\n")
+    by_date = config(sources=[{**source, "exchange_rate_file": "cambio.csv"}])
+    spend = build_dataset(by_date, tmp_path).table["meta_ads_gasto"]
+    assert spend.tolist() == pytest.approx([2.5 * 73.5, 3.5 * 73.5, 4.5 * 73.5])
+
+    (folder / "cambio.csv").write_text("fecha,cambio\n2030-01-01,2.5\n")
+    with pytest.raises(DataError, match="no cubre"):
+        build_dataset(by_date, tmp_path)
+    with pytest.raises(ValueError, match="solo uno"):
+        config(sources=[source])
+
+
+def test_campaigns_left_out_on_purpose_are_accepted_with_a_warning(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    text = (folder / "google.csv").read_text()
+    (folder / "google.csv").write_text(text + "Total: Account,,999.0,999\n")
+    source = {"platform": "google_ads", "file": "google.csv", "channel": "google_ads"}
+
+    with pytest.raises(DataError, match="pausadas"):
+        build_dataset(config(sources=[source]), tmp_path)
+    data = build_dataset(config(sources=[{**source, "partial": True}]), tmp_path)
+    assert "partial_export" in codes(data.issues)

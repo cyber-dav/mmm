@@ -74,7 +74,7 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
     Args:
         path: CSV file.
         source: How to interpret it.
-        currency: Currency the client works in; any other one is rejected.
+        currency: Currency of the ad account; any other one is rejected.
         weekly: Whether rows that cover one Monday-to-Sunday week are acceptable.
 
     Returns:
@@ -115,22 +115,28 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
 
     metrics = [metric for metric in METRICS if metric in columns]
     result = parse_numbers(table[metrics], path.name, source.decimal).fillna(0.0)
-    _check_account_total(rows[position + 1 :], columns[SPEND], result[SPEND].sum(), path, source)
+    if not source.partial:
+        spend = float(result[SPEND].sum())
+        _check_account_total(rows[position + 1 :], columns[SPEND], spend, path, source)
     result.insert(0, "canal", _assign_channel(table, source, path.name))
     result.insert(0, DATE, dates)
     return result.groupby([DATE, "canal"], as_index=False).sum()
+
+
+def has_account_total(path: Path) -> bool:
+    """Whether the file carries the account total, needed to notice missing campaigns."""
+    return any(map(_is_account_total, read_rows(path)))
+
+
+def _is_account_total(row: list[str]) -> bool:
+    return any(re.match(r"total: (cuenta|account)$", _normalize(cell)) for cell in row)
 
 
 def _check_account_total(
     rows: list[list[str]], spend_at: int, spend: float, path: Path, source: SourceConfig
 ) -> None:
     """Reject exports that leave campaigns out, using the account total Google adds."""
-    totals = [
-        row[spend_at]
-        for row in rows
-        if len(row) > spend_at
-        and any(re.match(r"total: (cuenta|account)$", _normalize(cell)) for cell in row)
-    ]
+    totals = [row[spend_at] for row in rows if len(row) > spend_at and _is_account_total(row)]
     if not totals:
         return
     # The rest of the column tells which decimal separator the file uses.

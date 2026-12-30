@@ -9,10 +9,12 @@ import pandas as pd
 
 from mmm.config import ClientConfig
 from mmm.features.calendar import calendar_features
-from mmm.ingest.platforms import read_export
+from mmm.ingest.platforms import has_account_total, read_export
 from mmm.ingest.readers import parse_dates, parse_numbers, read_rows
 from mmm.ingest.schema import DATE, GEO, SPEND, DataError, aggregation, media_column
 from mmm.ingest.validation import Issue, allows_recommendations, validate
+
+RATE = "cambio"
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,21 @@ def read_table(path: Path) -> pd.DataFrame:
     return table
 
 
+def daily_rates(path: Path, dates: pd.Series) -> pd.Series:
+    """Exchange rate of each date; days without one, such as Sundays, use the last known."""
+    table = read_table(path)
+    if RATE not in table or (table[RATE].isna() | (table[RATE] <= 0)).any():
+        raise DataError(f"{path.name}: hace falta la columna «{RATE}» con valores positivos")
+    if table[DATE].duplicated().any():
+        raise DataError(f"{path.name}: hay fechas repetidas")
+    rates = table.set_index(DATE)[RATE].sort_index()
+    first, last = rates.index.min(), rates.index.max() + pd.Timedelta(days=7)
+    if dates.min() < first or dates.max() > last:
+        raise DataError(f"{path.name}: no cubre todas las fechas del informe de anuncios")
+    known = rates.reindex(pd.DatetimeIndex(dates), method="ffill")
+    return pd.Series(known.to_numpy(), index=dates.index)
+
+
 def to_weeks(table: pd.DataFrame, config: ClientConfig) -> tuple[pd.DataFrame, list[Issue]]:
     """Add days up to Monday-based weeks, dropping incomplete ones at the edges."""
     keys = [GEO] if GEO in table else []
@@ -125,8 +142,31 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
     for source in config.sources:
         path = client_file(raw_dir, config.client, source.file)
         paths.append(path)
-        export = read_export(path, source, config.currency, weekly)
+        export = read_export(path, source, source.currency or config.currency, weekly)
+        if source.exchange_rate_file:
+            paths.append(client_file(raw_dir, config.client, source.exchange_rate_file))
+            export[SPEND] *= daily_rates(paths[-1], export[DATE])
+        elif source.exchange_rate:
+            export[SPEND] *= source.exchange_rate
         issues += _coverage(export, table, path.name, weekly)
+        if source.partial:
+            issues.append(
+                Issue(
+                    "warning",
+                    "partial_export",
+                    f"{path.name} deja campañas fuera a propósito. Las ventas que consigan se "
+                    "atribuirán a otros canales o a la base",
+                )
+            )
+        elif source.platform == "google_ads" and not has_account_total(path):
+            issues.append(
+                Issue(
+                    "warning",
+                    "unverified_total",
+                    f"{path.name} no trae el total de la cuenta, así que no se puede saber si "
+                    "faltan campañas. Compara el gasto con el que muestra Google Ads",
+                )
+            )
         exports.append(export)
     if exports:
         table = _merge_exports(table, pd.concat(exports, ignore_index=True), weekly)

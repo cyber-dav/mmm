@@ -48,11 +48,11 @@ La fila `base` de las contribuciones es todo lo que no explican los canales, aza
 
 ### Supuestos de partida (priors)
 
-> Aprobado por Gema el 2026-12-30. Conjunto `roas_free_shape`.
+> Aprobado por Gema el 2026-12-30. Conjunto `roas_wide`: el rango de ROAS se amplió el mismo día tras comprobar que el anterior recortaba a los clientes con ROAS alto.
 
 | Parámetro | Prior | Justificación |
 |---|---|---|
-| ROAS de cada canal | LogNormal(0,2; 0,9): mitad de los casos por debajo de 1,2 y 90 % por debajo de 3,9 | El de Meridian. Se expresa en ROAS, no en ventas, para que un canal con poco gasto no parezca enorme antes de ver los datos |
+| ROAS de cada canal | LogNormal(ln 3; 1,2): centro en 3 y 90 % entre 0,4 y 22 | Se expresa en ROAS, como en Meridian, pero más ancho: su LogNormal(0,2; 0,9) dejaba el resultado un 44 % por debajo cuando el ROAS real era de 6 a 18 |
 | κ, gasto con la mitad del efecto | Normal truncada en torno a 0,8 veces el gasto mediano, entre 0,1 y 10 veces | El de Meridian |
 | s, forma de la curva | LogNormal(0,2; 0,45): 90 % entre 0,6 y 2,6 | Cerca del rango 0,5 a 3 de Robyn. Admite curvas con y sin arranque lento |
 | Arrastre geométrico | Beta(3; 3), centrada en 0,5 | Jin et al. (2017) |

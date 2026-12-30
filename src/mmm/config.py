@@ -46,6 +46,22 @@ class SourceConfig(StrictModel):
     columns: dict[str, str] = {}
     decimal: Literal[",", "."] | None = None
     date_format: str | None = None
+    # Only when the ad account is not in the client's currency.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    exchange_rate: float | None = Field(default=None, gt=0)
+    exchange_rate_file: str | None = None
+    # True when campaigns are left out on purpose, so the totals are not compared.
+    partial: bool = False
+
+    @model_validator(mode="after")
+    def _one_exchange_rate(self) -> Self:
+        given = (self.exchange_rate is not None) + (self.exchange_rate_file is not None)
+        if given != (self.currency is not None):
+            raise ValueError(
+                f"{self.file}: para convertir moneda indica «currency» y, además, "
+                "«exchange_rate» o «exchange_rate_file», solo uno de los dos"
+            )
+        return self
 
 
 class ExperimentConfig(StrictModel):
@@ -76,9 +92,9 @@ class ClientConfig(StrictModel):
     currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
     adstock_window: int = Field(default=8, gt=0)
     saturation: Literal["hill", "logistic"] = "hill"
-    priors: Literal["roas_free_shape", "roas_lognormal", "roas_halfnormal", "generic"] = (
-        "roas_free_shape"
-    )
+    priors: Literal[
+        "roas_free_shape", "roas_wide", "roas_lognormal", "roas_halfnormal", "generic"
+    ] = "roas_wide"
     seed: int = 42
     channels: list[ChannelConfig] = Field(min_length=1)
     organic: list[str] = []

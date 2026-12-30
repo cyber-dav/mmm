@@ -105,9 +105,24 @@ Error en la contribución total de cada canal según los priors usados:
 - Las dos se rechazan, como debe ser, porque traen el total del mes y no el gasto de cada día.
 - En una copia temporal con una fecha ficticia, el lector obtiene exactamente las mismas sumas que los archivos.
 - El informe de Google dejaba fuera alrededor del 6 % del gasto por tener campañas filtradas, y el lector no lo veía. Ahora lo detecta y lo rechaza.
-- Las dos cuentas publicitarias usan monedas distintas. La herramienta aún no convierte monedas: pendiente.
+- En una segunda descarga, ya por día, las sumas coinciden con las mensuales. El informe de Google seguía sin la campaña que falta y además sin la fila de total, así que ahora hay un aviso para ese caso.
+- Las dos cuentas publicitarias usan monedas distintas. Añadida la conversión, con cambio fijo o con un archivo de cambios diarios.
 
-**Pruebas:** 118 de 118 pasan (106 rápidas y de motor, 12 del modelo). `ruff` y `mypy` sin errores. Cobertura del 97 %, y del 96 % o más en cada archivo de `models`.
+**Pruebas:** 121 de 121 pasan (109 rápidas y de motor, 12 del modelo). `ruff` y `mypy` sin errores. Cobertura del 97 %, y del 96 % o más en cada archivo de `models`.
 
-**Estado:** cerrada. Gema aprobó los priors el 2026-12-30. Se está comprobando si sirven para clientes con ROAS alto.
+**Estado:** cerrada. Gema aprobó los priors el 2026-12-30. El rango de ROAS se amplió después, tras la comprobación siguiente.
 
+**¿Sirven los priors aprobados con un ROAS alto?** (`notebooks/phase3_high_roas_check.py`): tiendas `base` y `two_years` con dos semillas nuevas, y las mismas con el gasto dividido entre seis, lo que multiplica por seis cada ROAS real. 16 ajustes cortos, 16 casos de canal por fila.
+
+| ROAS real | Priors | Desviación típica | Error típico | Verdad dentro del rango del 90 % |
+|---|---|---|---|---|
+| Normal, de 1 a 3 | `roas_free_shape` | -3 % | 19 % | 100 % |
+| Normal, de 1 a 3 | `roas_wide` | +13 % | 22 % | 100 % |
+| Alto, de 6 a 18 | `roas_free_shape` | **-44 %** | 44 % | **62 %** |
+| Alto, de 6 a 18 | `roas_wide` | -9 % | 33 % | 94 % |
+
+- Con ROAS alto, los priors aprobados **recortan el resultado casi a la mitad**. YouTube quedó fuera del rango en los cuatro casos.
+- El rango amplio lo corrige en gran parte, pero no del todo: el ROAS marginal de YouTube también queda fuera en los cuatro casos.
+- Su coste: infla más el canal pequeño. En las tiendas normales, el error típico de TikTok pasa del 109 % al 190 %.
+
+Gema aprobó `roas_wide` para todos los clientes el 2026-12-30. La comparación de cuatro conjuntos de más arriba no lo incluye. Con el ajuste definitivo, dos tiendas nuevas dieron 0 divergencias y R-hat por debajo de 1,01.

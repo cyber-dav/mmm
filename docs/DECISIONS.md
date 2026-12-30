@@ -4,7 +4,7 @@
 
 | Fecha | Decisión | Propuesta | Motivo |
 |---|---|---|---|
-| 2026-12-30 | Ancho del prior de ROAS para clientes con ROAS alto | En comprobación con tiendas sintéticas | El rango aprobado, de 0,3 a 5, podría quedarse corto en algunos clientes |
+| - | Ninguna | - | - |
 
 ## Tomadas
 
@@ -24,3 +24,5 @@
 | 2026-12-30 | Commit y push a la rama al cerrar cada fase, sin preguntar y nunca con datos de clientes (aprobado por Gema) | Sustituye a las autorizaciones por fase |
 | 2026-12-30 | Tendencia lineal, sin cambios de rumbo | Con dos o tres años de datos, los cambios de rumbo compiten con los canales por explicar las ventas. Es criterio propio, sin comparar |
 | 2026-12-30 | Priors `roas_free_shape`: ROAS de Meridian y curva de forma libre (aprobado por Gema) | Menor error típico y mejor cobertura en 18 tiendas sintéticas. Cifras en PROGRESS.md, fase 3 |
+| 2026-12-30 | Rango de ROAS ampliado a 0,4-22 para todos los clientes, `roas_wide` (aprobado por Gema). Sustituye a `roas_free_shape` | El anterior recortaba un 44 % los ROAS altos. A cambio, infla más los canales muy pequeños |
+| 2026-12-30 | Cambio de moneda por fecha, con un archivo del cliente | El cambio varía mucho en dos años |

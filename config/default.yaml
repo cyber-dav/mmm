@@ -7,7 +7,7 @@ country: ES              # para los festivos nacionales
 currency: EUR
 adstock_window: 8        # cuántos periodos puede durar el efecto de un anuncio
 saturation: hill         # hill o logistic: cómo se agota el efecto al gastar más
-priors: roas_free_shape  # supuestos de partida, explicados en docs/methodology.md
+priors: roas_wide        # supuestos de partida, explicados en docs/methodology.md
 seed: 42                 # mismo número, mismos resultados
 
 # Canales de pago. adstock = cómo se reparte en el tiempo el efecto de un anuncio
@@ -34,6 +34,7 @@ sales_file: ventas.csv   # ventas, orgánico, controles y canales sin informe pr
 # Informes descargados de las plataformas. Las reglas separan campañas en canales.
 sources:
   - {platform: meta_ads, file: meta.csv, channel: meta_ads}
+  #   Si la cuenta está en otra moneda, añade: currency: USD, exchange_rate_file: cambio.csv
   - platform: google_ads
     file: google.csv
     channel: google_ads

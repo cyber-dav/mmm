@@ -121,10 +121,22 @@ def roas_free_shape(table: pd.DataFrame, config: ClientConfig) -> PriorSet:
     return replace(chosen, saturation={**chosen.saturation, "slope": slope})
 
 
+def roas_wide(table: pd.DataFrame, config: ClientConfig) -> PriorSet:
+    """As ``roas_free_shape``, with ROAS centred at 3 and 90 % between 0.4 and 22.
+
+    For shops whose ROAS may be far above the usual one, which the narrower prior drags down.
+    """
+    chosen = roas_free_shape(table, config)
+    centre = _by_channel(np.log(3) + np.log(_effect_per_roas(table, config)))
+    beta = Prior("LogNormal", mu=centre, sigma=1.2, dims=CHANNEL)
+    return replace(chosen, saturation={**chosen.saturation, "beta": beta})
+
+
 PRIOR_SETS: dict[str, Callable[[pd.DataFrame, ClientConfig], PriorSet]] = {
     "library": library,
     "generic": generic,
     "roas_lognormal": roas_lognormal,
     "roas_halfnormal": roas_halfnormal,
     "roas_free_shape": roas_free_shape,
+    "roas_wide": roas_wide,
 }
