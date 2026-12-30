@@ -1,0 +1,20 @@
+# Configuración de ejemplo. Copia este archivo a config/clients/<cliente>.yaml
+# (esa carpeta no se sube a GitHub) y cambia lo que haga falta.
+client: ejemplo
+frequency: weekly        # weekly (semanal) o daily (diario)
+country: ES              # para los festivos
+adstock_window: 8        # cuántos periodos puede durar el efecto de un anuncio
+seed: 42                 # mismo número, mismos resultados
+
+# adstock = cómo se reparte en el tiempo el efecto de un anuncio
+#   geometric: máximo al principio y luego se apaga
+#   weibull:   puede tardar en llegar a su máximo (necesita más datos)
+channels:
+  - {name: meta_ads, adstock: geometric}
+  - {name: google_ads, adstock: geometric}
+  - {name: youtube, adstock: geometric}
+  - {name: tiktok, adstock: geometric}
+  - {name: amazon_dsp, adstock: geometric}
+  - {name: email, adstock: geometric}
+
+# Los priors (supuestos de partida) se añadirán en la fase 3, tras aprobarlos.

@@ -1,0 +1,25 @@
+# Hooks run from the locked project environment, so versions match uv.lock.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy
+        language: system
+        pass_filenames: false
+        files: ^src/
+      - id: no-client-data
+        name: block client data
+        entry: Los datos y configuraciones de clientes no se versionan
+        language: fail
+        files: ^(data/(raw|processed)/(?!\.gitkeep$)|config/clients/)
