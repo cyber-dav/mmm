@@ -2,7 +2,7 @@
 
 Herramienta de Marketing Mix Model para una agencia con varias cuentas de ecommerce. Estima cuánto aporta cada canal a las ventas y ayuda a repartir el presupuesto.
 
-> **Estado: en construcción (fase 1).** Todavía no analiza datos de clientes. Consulta [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Estado: en construcción (fase 2).** Ya lee y revisa datos, pero todavía no calcula resultados. Consulta [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Instalación
 
@@ -10,8 +10,11 @@ Necesitas [uv](https://docs.astral.sh/uv/). Todo se instala en una carpeta aisla
 
 ```bash
 uv sync
-uv run mmm check-config --config config/default.yaml
+uv run mmm synth --scenario base        # crea una tienda inventada
+uv run mmm ingest --config config/clients/<cliente>.yaml
 ```
+
+Qué datos hacen falta y dónde ponerlos: [docs/data_schema.md](docs/data_schema.md).
 
 ## Desarrollo
 

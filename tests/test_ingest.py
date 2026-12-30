@@ -1,0 +1,185 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from mmm.cli import app
+from mmm.config import ClientConfig
+from mmm.ingest.build import build_dataset
+from mmm.ingest.schema import DataError
+from mmm.ingest.validation import Issue, validate
+from mmm.synthetic import generate
+
+CONFIG = {
+    "client": "tienda",
+    "channels": [{"name": "meta_ads"}, {"name": "google_ads"}, {"name": "youtube"}],
+    "controls": [{"name": "precio_medio"}],
+    "sources": [
+        {"platform": "meta_ads", "file": "meta.csv", "channel": "meta_ads"},
+        {
+            "platform": "google_ads",
+            "file": "google.csv",
+            "channel": "google_ads",
+            "rules": [{"contains": "youtube", "channel": "youtube"}],
+        },
+    ],
+}
+
+
+def write_client(raw: Path, days: int = 21, start: str = "2024-01-01") -> Path:
+    folder = raw / "tienda"
+    folder.mkdir(parents=True)
+    dates = pd.date_range(start, periods=days).strftime("%Y-%m-%d")
+    pd.DataFrame({"fecha": dates, "ventas": 100.5, "precio_medio": 20.5}).to_csv(
+        folder / "ventas.csv", index=False
+    )
+    pd.DataFrame({"Day": dates, "Amount spent (EUR)": 10.5, "Impressions": 1000}).to_csv(
+        folder / "meta.csv", index=False
+    )
+    google = [
+        {"Day": day, "Campaign": name, "Cost": cost, "Clicks": 5}
+        for day in dates
+        for name, cost in (("Search", 7.5), ("YouTube", 2.5))
+    ]
+    pd.DataFrame(google).to_csv(folder / "google.csv", index=False)
+    return folder
+
+
+def config(**changes: object) -> ClientConfig:
+    return ClientConfig.model_validate({**CONFIG, **changes})
+
+
+def codes(issues: list[Issue], level: str | None = None) -> set[str]:
+    return {issue.code for issue in issues if level in (None, issue.level)}
+
+
+def test_builds_weekly_table(tmp_path: Path) -> None:
+    write_client(tmp_path)
+    data = build_dataset(config(), tmp_path)
+    assert not data.has_errors
+    assert len(data.table) == 3
+    row = data.table.iloc[0]
+    assert row["ventas"] == pytest.approx(7 * 100.5)
+    assert row["precio_medio"] == pytest.approx(20.5)
+    assert row["meta_ads_gasto"] == pytest.approx(73.5)
+    assert row["youtube_gasto"] == pytest.approx(17.5)
+    assert "meta_ads_clics" not in data.table  # Meta did not report it
+
+
+def test_daily_and_partial_weeks(tmp_path: Path) -> None:
+    write_client(tmp_path, days=20, start="2024-01-03")
+    assert len(build_dataset(config(frequency="daily"), tmp_path).table) == 20
+    weekly = build_dataset(config(), tmp_path)
+    assert len(weekly.table) == 2
+    assert "partial_weeks" in codes(weekly.issues)
+
+
+def test_raw_files_are_untouched_and_hash_tracks_them(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    first = build_dataset(config(), tmp_path).data_hash
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
+    assert build_dataset(config(), tmp_path).data_hash == first
+    text = (folder / "ventas.csv").read_text().replace("100.5", "101.5", 1)
+    (folder / "ventas.csv").write_text(text)
+    assert build_dataset(config(), tmp_path).data_hash != first
+
+
+def test_missing_day_and_empty_cell(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    original = (folder / "ventas.csv").read_text()
+    lines = original.splitlines()
+    (folder / "ventas.csv").write_text("\n".join(lines[:5] + lines[6:]))
+    with pytest.raises(DataError, match="Faltan 1 días"):
+        build_dataset(config(), tmp_path)
+    (folder / "ventas.csv").write_text(original.replace("100.5", "", 1))
+    assert "missing_values" in codes(build_dataset(config(), tmp_path).issues, "error")
+
+
+def test_clients_cannot_read_each_other(tmp_path: Path) -> None:
+    write_client(tmp_path)
+    (tmp_path / "otro").mkdir()
+    (tmp_path / "otro" / "ventas.csv").write_text("fecha,ventas\n2024-01-01,1\n")
+    with pytest.raises(DataError, match="fuera de la carpeta"):
+        build_dataset(config(sales_file="../otro/ventas.csv"), tmp_path)
+
+
+def test_partial_export_warns(tmp_path: Path) -> None:
+    folder = write_client(tmp_path, days=42)
+    lines = (folder / "meta.csv").read_text().splitlines()
+    (folder / "meta.csv").write_text("\n".join([lines[0], *lines[22:]]))
+    data = build_dataset(config(), tmp_path)
+    assert "export_coverage" in codes(data.issues)
+    assert data.table["meta_ads_gasto"].iloc[0] == 0
+
+
+def test_geo_table(tmp_path: Path) -> None:
+    folder = tmp_path / "tienda"
+    folder.mkdir()
+    weeks = pd.date_range("2024-01-01", periods=4, freq="W-MON").strftime("%Y-%m-%d")
+    pd.DataFrame(
+        [
+            {"fecha": week, "geo": geo, "ventas": 10, "meta_ads_gasto": 1}
+            for geo in ("Madrid", "Sevilla")
+            for week in weeks
+        ]
+    ).to_csv(folder / "ventas.csv", index=False)
+    cfg = config(channels=[{"name": "meta_ads"}], sources=[], controls=[])
+    data = build_dataset(cfg, tmp_path)
+    assert len(data.table) == 8
+    assert any("[Madrid]" in issue.message for issue in data.issues)
+
+
+def test_validation_errors() -> None:
+    shop = generate("base")
+
+    def check(table: pd.DataFrame) -> set[str]:
+        return codes(validate(table, shop.config), "error")
+
+    table = shop.table
+    assert check(table.drop(index=5)) == {"gaps"}
+    assert "duplicated_dates" in check(pd.concat([table, table.iloc[[3]]]))
+    assert check(table.assign(meta_ads_gasto=-1.0)) == {"negative"}
+    assert check(table.assign(ventas=np.nan)) == {"missing_values"}
+    assert check(table.drop(columns="tiktok_gasto")) == {"missing_columns"}
+    assert check(table.assign(fecha=table["fecha"] + pd.Timedelta(days=1))) == {"not_monday"}
+    assert check(table.iloc[:0]) == {"empty"}
+
+
+def test_tracking_break_and_paused_channel() -> None:
+    shop = generate("base")
+    table = shop.table.copy()
+    table.loc[80:, "meta_ads_conversiones_plataforma"] *= 0.3
+    found = [i for i in validate(table, shop.config) if i.code == "tracking_change"]
+    assert len(found) == 1
+    expected = table["fecha"].iloc[80]
+    day = pd.Timestamp(found[0].message.split("hacia el ")[1][:10])
+    assert abs((day - expected).days) <= 21
+    table = shop.table.copy()
+    table.loc[10:20, "tiktok_gasto"] = 0
+    table["youtube_gasto"] = 0
+    assert {"zero_spend", "no_spend"} <= codes(validate(table, shop.config))
+
+
+def test_cli_ingest_and_synth(tmp_path: Path) -> None:
+    runner = CliRunner()
+    write_client(tmp_path / "raw")
+    path = tmp_path / "tienda.yaml"
+    path.write_text(yaml.safe_dump(CONFIG))
+    out = tmp_path / "processed"
+    args = ["ingest", "--config", str(path), "--raw-dir", str(tmp_path / "raw")]
+    result = runner.invoke(app, [*args, "--out-dir", str(out)])
+    assert result.exit_code == 0, result.output
+    metadata = json.loads((out / "tienda" / "metadata.json").read_text())
+    assert metadata["allows_recommendations"] is False
+    assert len(metadata["data_hash"]) == 64
+
+    (tmp_path / "raw" / "tienda" / "meta.csv").unlink()
+    assert runner.invoke(app, args).exit_code == 1
+    synth = ["synth", "--out-dir", str(tmp_path / "s"), "--scenario"]
+    assert runner.invoke(app, [*synth, "short"]).exit_code == 0
+    assert runner.invoke(app, [*synth, "nope"]).exit_code == 1

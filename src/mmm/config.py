@@ -6,6 +6,8 @@ from typing import Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+NAME_PATTERN = r"^[a-z][a-z0-9_]*$"
+
 
 class StrictModel(BaseModel):
     """Base model that rejects unknown keys, so typos in the YAML surface."""
@@ -16,8 +18,34 @@ class StrictModel(BaseModel):
 class ChannelConfig(StrictModel):
     """Settings of one paid channel."""
 
-    name: str = Field(min_length=1)
+    name: str = Field(pattern=NAME_PATTERN)
     adstock: Literal["geometric", "weibull"] = "geometric"
+
+
+class ControlConfig(StrictModel):
+    """A non-media column that also explains sales."""
+
+    name: str = Field(pattern=NAME_PATTERN)
+    aggregate: Literal["mean", "sum", "max"] = "mean"
+
+
+class CampaignRule(StrictModel):
+    """Sends campaigns whose name contains a text to a given channel."""
+
+    contains: str = Field(min_length=1)
+    channel: str
+
+
+class SourceConfig(StrictModel):
+    """One CSV exported from an advertising platform."""
+
+    platform: Literal["meta_ads", "google_ads"]
+    file: str
+    channel: str
+    rules: list[CampaignRule] = []
+    columns: dict[str, str] = {}
+    decimal: Literal[",", "."] | None = None
+    date_format: str | None = None
 
 
 class ClientConfig(StrictModel):
@@ -26,16 +54,39 @@ class ClientConfig(StrictModel):
     client: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
     frequency: Literal["weekly", "daily"] = "weekly"
     country: str = Field(default="ES", pattern=r"^[A-Z]{2}$")
+    currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
     adstock_window: int = Field(default=8, gt=0)
     seed: int = 42
     channels: list[ChannelConfig] = Field(min_length=1)
+    organic: list[str] = []
+    controls: list[ControlConfig] = []
+    sales_file: str = "ventas.csv"
+    sources: list[SourceConfig] = []
 
     @model_validator(mode="after")
-    def _unique_channels(self) -> Self:
-        names = [channel.name for channel in self.channels]
-        if len(names) != len(set(names)):
-            raise ValueError("Hay canales repetidos en la configuración")
+    def _consistent_names(self) -> Self:
+        controls = [control.name for control in self.controls]
+        for names, label in (
+            (self.channel_names, "canales"),
+            (self.organic, "medios orgánicos"),
+            (controls, "variables de control"),
+        ):
+            if len(names) != len(set(names)):
+                raise ValueError(f"Hay {label} repetidos en la configuración")
+        if shared := set(self.channel_names) & set(self.organic):
+            raise ValueError(f"Figuran a la vez como canal de pago y orgánico: {sorted(shared)}")
+        for source in self.sources:
+            for channel in [source.channel, *(rule.channel for rule in source.rules)]:
+                if channel not in self.channel_names:
+                    raise ValueError(
+                        f"El archivo {source.file} usa un canal sin definir: {channel}"
+                    )
         return self
+
+    @property
+    def channel_names(self) -> list[str]:
+        """Names of the paid channels, in configuration order."""
+        return [channel.name for channel in self.channels]
 
 
 def load_config(path: Path) -> ClientConfig:

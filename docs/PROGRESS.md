@@ -47,4 +47,26 @@ Error en la contribución total de cada canal según los priors usados:
 - El reparto de presupuesto fue mucho más estable que las cifras: las tres opciones logran más del 99 % de las ventas máximas posibles, frente al 95 % de repartir a partes iguales. Es un solo caso con el canal débil en su mínimo, y no permite generalizar.
 - Es un solo conjunto de datos. La validación seria, con varios, corresponde a las fases 2 a 4.
 
-**Estado:** cerrada, sin commit, a la espera de Gema.
+**Estado:** cerrada.
+
+## Fase 2: datos (2026-12-30)
+
+**Plan:** definir los datos de entrada, crear tiendas sintéticas con verdad conocida, revisar la calidad de los datos y leer descargas CSV de Meta y Google Ads.
+
+**Hecho**
+- [Esquema de datos](data_schema.md) con la lista de lo que hay que pedir a cada cliente.
+- `mmm synth`: siete tiendas sintéticas. Una favorable, una con dos años de datos, y cinco difíciles: un solo año, gasto casi constante, canales que se mueven a la vez, gasto que sigue a la demanda y un canal que no aporta nada.
+- `mmm ingest`: lee, une y revisa los archivos de un cliente, sin modificar los originales, y guarda una huella de los datos.
+- Festivos nacionales, Black Friday y Navidad automáticos. Añadida la dependencia ligera `holidays` (MIT).
+- Transformaciones de referencia en NumPy, comprobadas contra las del motor.
+
+**Pruebas:** 99 de 99 pasan. `ruff` y `mypy` sin errores. La tienda favorable no produce avisos falsos en 20 semillas distintas.
+
+**Sin comprobar o limitado**
+- Los lectores de Meta y Google **no se han probado con descargas reales**, solo con ejemplos escritos a mano a partir de documentación pública. Es el riesgo principal de esta fase.
+- Si se gasta más justo cuando ya se iba a vender más, ninguna revisión lo detecta. Es la tienda `demand_driven`, y medirá cuánto se equivoca el modelo.
+- Las tiendas sintéticas usan la misma familia de fórmulas que el modelo, así que son un examen necesario pero favorable. Acertar en ellas no garantiza acertar con un cliente real.
+- Los umbrales de los avisos son criterio propio.
+- No hay festivos autonómicos, y `geo` no se combina con informes de plataforma.
+
+**Estado:** cerrada.

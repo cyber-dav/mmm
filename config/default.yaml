@@ -1,12 +1,14 @@
 # Configuración de ejemplo. Copia este archivo a config/clients/<cliente>.yaml
 # (esa carpeta no se sube a GitHub) y cambia lo que haga falta.
+# Los archivos del cliente van en data/raw/<cliente>/. Ver docs/data_schema.md
 client: ejemplo
 frequency: weekly        # weekly (semanal) o daily (diario)
-country: ES              # para los festivos
+country: ES              # para los festivos nacionales
+currency: EUR
 adstock_window: 8        # cuántos periodos puede durar el efecto de un anuncio
 seed: 42                 # mismo número, mismos resultados
 
-# adstock = cómo se reparte en el tiempo el efecto de un anuncio
+# Canales de pago. adstock = cómo se reparte en el tiempo el efecto de un anuncio
 #   geometric: máximo al principio y luego se apaga
 #   weibull:   puede tardar en llegar a su máximo (necesita más datos)
 channels:
@@ -16,5 +18,24 @@ channels:
   - {name: tiktok, adstock: geometric}
   - {name: amazon_dsp, adstock: geometric}
   - {name: email, adstock: geometric}
+
+# Medios sin gasto: se mide su aportación, pero no entran en el reparto.
+organic: [organico]
+
+# Otros factores que mueven las ventas. aggregate = cómo pasar de días a semanas.
+controls:
+  - {name: promocion, aggregate: mean}
+  - {name: precio_medio, aggregate: mean}
+
+sales_file: ventas.csv   # ventas, orgánico, controles y canales sin informe propio
+
+# Informes descargados de las plataformas. Las reglas separan campañas en canales.
+sources:
+  - {platform: meta_ads, file: meta.csv, channel: meta_ads}
+  - platform: google_ads
+    file: google.csv
+    channel: google_ads
+    rules:
+      - {contains: youtube, channel: youtube}
 
 # Los priors (supuestos de partida) se añadirán en la fase 3, tras aprobarlos.

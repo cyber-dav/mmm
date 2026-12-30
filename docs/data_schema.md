@@ -1,0 +1,70 @@
+# Qué datos necesita la herramienta
+
+## Qué pedir a cada cliente
+
+| Qué | Detalle | ¿Obligatorio? |
+|---|---|---|
+| Ventas por día | Ingresos totales de la tienda, no los que dice cada plataforma. Mínimo dos años; mejor tres | Sí |
+| Informe de Meta Ads | Desglosado por día y campaña, en CSV | Si usa Meta |
+| Informe de Google Ads | Segmentado por día y campaña, en CSV | Si usa Google |
+| Gasto diario del resto de canales | TikTok, Amazon DSP, email... | Si los usa |
+| Promociones | Descuento de cada día: 0,2 es un 20 % | Muy recomendable |
+| Precio medio | Por día | Recomendable |
+| Visitas orgánicas | Por día, de Google Analytics | Recomendable |
+| Qué pasó | Roturas de stock, cambios de web, caídas del píxel, aperturas | Muy recomendable |
+
+Los festivos nacionales, Black Friday y la campaña de Navidad los añade la herramienta. Los festivos autonómicos no.
+
+## Dónde van los archivos
+
+Cada cliente tiene su carpeta, `data/raw/<cliente>/`. La herramienta solo lee de ahí, nunca escribe, y rechaza archivos de fuera de la carpeta del cliente. Nada de esto se sube a GitHub.
+
+## Archivo de ventas (`ventas.csv`)
+
+Una fila por día, o por semana empezando en lunes.
+
+| Columna | Significado |
+|---|---|
+| `fecha` | AAAA-MM-DD recomendado |
+| `ventas` | Ingresos en la moneda del cliente |
+| `geo` | Opcional: zona. Todavía no se puede combinar con informes de plataforma |
+| `<canal>_gasto` | Gasto de un canal sin informe propio, por ejemplo `tiktok_gasto` |
+| `<canal>_impresiones`, `<canal>_clics`, `<canal>_conversiones_plataforma` | Opcionales. Sirven para detectar fallos de medición, no para calcular el ROAS |
+| `<orgánico>_visitas` | Por ejemplo `organico_visitas` |
+| Controles | Con el nombre dado en la configuración: `promocion`, `precio_medio`... |
+
+Al pasar de días a semanas todo se suma, salvo los controles, que usan lo indicado en `aggregate` (por defecto, la media). Las semanas incompletas del principio y del final se descartan con un aviso.
+
+Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anterior al Cyber Monday) y `navidad` (del 1 de diciembre al 5 de enero). Son la proporción de días del periodo que caen en esas fechas.
+
+## Informes de Meta y Google
+
+- Se reconocen cabeceras en español e inglés. Si una no se reconoce, se indica en `columns`.
+- Se ignoran el título inicial y las filas de total.
+- `rules` reparte campañas entre canales según su nombre; gana la primera regla que coincide.
+- Una moneda distinta a la del cliente se rechaza.
+- En Meta solo se leen compras como conversiones, no la columna «Resultados», que cambia de significado según la campaña.
+
+> **Pendiente de verificar:** los lectores se han hecho a partir de documentación pública y ejemplos escritos a mano. Falta probarlos con una descarga real de cada plataforma.
+
+## Números y fechas
+
+Se aceptan `1.234,56` y `1,234.56`. Si no se puede distinguir (`1.234` puede ser mil doscientos treinta y cuatro o uno coma dos), la herramienta se detiene y pide que se indique, en lugar de adivinar. Lo mismo con `03/04/2024`.
+
+## Revisiones automáticas
+
+**Errores, que impiden seguir:** columnas que faltan, fechas repetidas o con huecos, semanas que no empiezan en lunes, valores vacíos y valores negativos.
+
+**Avisos:**
+
+| Aviso | Cuándo salta | ¿Impide recomendar presupuesto con confianza alta? |
+|---|---|---|
+| Poco histórico | Menos de 2 años | Sí |
+| Gasto casi constante | Variación inferior al 15 % de la media | Sí |
+| Canal sin gasto | Cero en todo el periodo | Sí |
+| Canales que se mueven a la vez | Correlación superior a 0,9 | No |
+| Cambio brusco de medición | Las conversiones por clic o las impresiones por euro se doblan o caen a la mitad de forma duradera | No |
+| Periodos sin gasto o sin ventas | Algún cero | No |
+| Informe incompleto | Empieza después o acaba antes que las ventas | No |
+
+Los umbrales son criterio nuestro, no un estándar, y se revisarán con datos reales.

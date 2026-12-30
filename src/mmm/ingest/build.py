@@ -1,0 +1,191 @@
+"""Builds the canonical table of a client from its raw files, which are only read."""
+
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+from mmm.config import ClientConfig
+from mmm.features.calendar import calendar_features
+from mmm.ingest.platforms import read_export
+from mmm.ingest.readers import parse_dates, parse_numbers, read_rows
+from mmm.ingest.schema import DATE, GEO, SPEND, DataError, aggregation, media_column
+from mmm.ingest.validation import Issue, allows_recommendations, validate
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """Canonical table with its findings and the fingerprint of its sources."""
+
+    table: pd.DataFrame
+    issues: list[Issue]
+    data_hash: str
+
+    @property
+    def has_errors(self) -> bool:
+        """Whether any finding prevents using the data."""
+        return any(issue.level == "error" for issue in self.issues)
+
+    def save(self, folder: Path) -> None:
+        """Write the table and its metadata to the client's processed folder."""
+        folder.mkdir(parents=True, exist_ok=True)
+        self.table.to_csv(folder / "dataset.csv", index=False)
+        metadata = {
+            "data_hash": self.data_hash,
+            "rows": len(self.table),
+            "allows_recommendations": allows_recommendations(self.issues),
+            "issues": [issue.to_dict() for issue in self.issues],
+        }
+        (folder / "metadata.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+
+def client_file(raw_dir: Path, client: str, name: str) -> Path:
+    """Locate a raw file, refusing paths outside the client's own folder."""
+    folder = (raw_dir / client).resolve()
+    path = (folder / name).resolve()
+    if not path.is_relative_to(folder):
+        raise DataError(f"{name} está fuera de la carpeta del cliente {client}")
+    if not path.is_file():
+        raise DataError(f"No encuentro el archivo {path}")
+    return path
+
+
+def read_table(path: Path) -> pd.DataFrame:
+    """Read a sales or canonical CSV with its header in the first row."""
+    header, *body = read_rows(path)
+    if DATE not in header:
+        raise DataError(f"{path.name}: falta la columna «{DATE}»")
+    if len(header) != len(set(header)):
+        raise DataError(f"{path.name}: hay columnas con el mismo nombre")
+    body = [row for row in body if any(row)]
+    if not body:
+        raise DataError(f"{path.name}: no tiene filas de datos")
+    if any(len(row) != len(header) for row in body):
+        raise DataError(f"{path.name}: hay filas con distinto número de columnas que la cabecera")
+    text = pd.DataFrame(body, columns=header)
+    labels = [column for column in (DATE, GEO) if column in header]
+    table = parse_numbers(text.drop(columns=labels), path.name)
+    if GEO in header:
+        table.insert(0, GEO, text[GEO])
+    table.insert(0, DATE, parse_dates(text[DATE], path.name))
+    return table
+
+
+def to_weeks(table: pd.DataFrame, config: ClientConfig) -> tuple[pd.DataFrame, list[Issue]]:
+    """Add days up to Monday-based weeks, dropping incomplete ones at the edges."""
+    keys = [GEO] if GEO in table else []
+    groups = [group for _, group in table.groupby(GEO)] if keys else [table]
+    if all(set(group[DATE].diff().dropna().dt.days) == {7} for group in groups):
+        if (table[DATE].dt.day_of_week == 0).all():
+            return table, []
+        raise DataError("Las semanas deben empezar en lunes. Envía los datos por día o por lunes")
+    week = table[DATE] - pd.to_timedelta(table[DATE].dt.day_of_week, unit="D")
+    expected = pd.date_range(table[DATE].min(), table[DATE].max(), freq="D")
+    for group in groups:
+        if group[DATE].duplicated().any():
+            raise DataError("Hay días repetidos en los datos de ventas")
+        if len(gaps := expected.difference(pd.Index(group[DATE]))):
+            raise DataError(
+                f"Faltan {len(gaps)} días en los datos de ventas, el primero {gaps[0].date()}"
+            )
+    values = [str(column) for column in table if column not in (DATE, GEO)]
+    grouped = table.assign(**{DATE: week}).groupby([*keys, DATE])
+    # skipna=False: an empty cell must surface as an error, not count as zero.
+    weekly = grouped[values].agg(
+        {
+            column: (lambda s, how=how: getattr(s, how)(skipna=False))
+            for column, how in aggregation(config, values).items()
+        }
+    )
+    complete = grouped.size() == 7
+    issues = []
+    if dropped := int((~complete).sum()):
+        issues.append(
+            Issue("warning", "partial_weeks", f"Se descartan {dropped} semanas incompletas")
+        )
+    return weekly[complete].reset_index(), issues
+
+
+def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
+    """Read, combine and validate all the raw files of a client."""
+    weekly = config.frequency == "weekly"
+    paths = [client_file(raw_dir, config.client, config.sales_file)]
+    table = read_table(paths[0])
+    issues: list[Issue] = []
+    if weekly:
+        table, issues = to_weeks(table, config)
+    if config.sources and GEO in table:
+        raise DataError("Los informes de Meta y Google no se pueden combinar todavía con «geo»")
+
+    exports = []
+    for source in config.sources:
+        path = client_file(raw_dir, config.client, source.file)
+        paths.append(path)
+        export = read_export(path, source, config.currency, weekly)
+        issues += _coverage(export, table, path.name, weekly)
+        exports.append(export)
+    if exports:
+        table = _merge_exports(table, pd.concat(exports, ignore_index=True), weekly)
+
+    if table.empty:
+        raise DataError("No queda ninguna semana completa en los datos de ventas")
+    order = [DATE, *([GEO] if GEO in table else [])]
+    table = table.sort_values(order).reset_index(drop=True)
+    calendar = calendar_features(table[DATE], config.country, weekly)
+    if clash := sorted(set(map(str, calendar)) & set(map(str, table))):
+        raise DataError(f"Estas columnas las calcula la herramienta, quítalas: {', '.join(clash)}")
+    issues = validate(table, config) + issues
+    table = pd.concat([table, calendar], axis=1)
+    return Dataset(table, issues, _fingerprint(paths))
+
+
+def _coverage(export: pd.DataFrame, table: pd.DataFrame, name: str, weekly: bool) -> list[Issue]:
+    """Warn when an export starts later or ends earlier than sales."""
+    last_day = table[DATE].max() + pd.Timedelta(days=6 if weekly else 0)
+    slack = pd.Timedelta(days=7)
+    first, last = export[DATE].min(), export[DATE].max()
+    if weekly and (export[DATE].dt.day_of_week == 0).all():
+        last += pd.Timedelta(days=6)
+    if first <= table[DATE].min() + slack and last >= last_day - slack:
+        return []
+    return [
+        Issue(
+            "warning",
+            "export_coverage",
+            f"{name} solo tiene datos del {first.date()} al {last.date()}. Fuera de esas fechas "
+            "se cuenta como gasto cero. Comprueba que es así",
+        )
+    ]
+
+
+def _merge_exports(table: pd.DataFrame, exports: pd.DataFrame, weekly: bool) -> pd.DataFrame:
+    if weekly:
+        exports[DATE] -= pd.to_timedelta(exports[DATE].dt.day_of_week, unit="D")
+    metrics = [column for column in exports if column not in (DATE, "canal")]
+    # min_count=1 keeps a metric empty when no file of that channel reports it.
+    totals = exports.groupby([DATE, "canal"])[metrics].sum(min_count=1).reset_index()
+    frames = []
+    for metric in map(str, metrics):
+        frame = totals.pivot(index=DATE, columns="canal", values=metric)
+        frame.columns = pd.Index([media_column(str(channel), metric) for channel in frame])
+        frames.append(frame)
+    wide = pd.concat(frames, axis=1).dropna(axis="columns", how="all")
+    if clash := sorted(set(map(str, wide)) & set(map(str, table))):
+        raise DataError(f"Estas columnas están en ventas y en los informes: {', '.join(clash)}")
+    merged = table.merge(wide, how="left", left_on=DATE, right_index=True)
+    added = [str(column) for column in wide]
+    merged[added] = merged[added].fillna(0.0)
+    if not merged[[c for c in added if c.endswith(f"_{SPEND}")]].to_numpy().any():
+        raise DataError("Las fechas de los informes no coinciden con las de ventas")
+    return merged
+
+
+def _fingerprint(paths: list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
