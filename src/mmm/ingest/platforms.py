@@ -11,6 +11,10 @@ from mmm.ingest.readers import parse_dates, parse_numbers, read_rows
 from mmm.ingest.schema import CLICKS, CONVERSIONS, DATE, IMPRESSIONS, SPEND, DataError
 
 START, END, CAMPAIGN, CURRENCY = "start", "end", "campaign", "currency"
+DAILY_EXPORT = {
+    "meta_ads": "Desglose > Por tiempo > Día",
+    "google_ads": "Segmentar > Tiempo > Día",
+}
 METRICS = (SPEND, IMPRESSIONS, CLICKS, CONVERSIONS)
 
 # Header aliases, compared without accents, case or the currency suffix.
@@ -82,7 +86,8 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
     if position is None:
         raise DataError(
             f"{path.name}: no encuentro las columnas de fecha y gasto. Exporta el informe "
-            "desglosado por día, o indica los nombres con «columns» en la configuración"
+            f"desglosado por día ({DAILY_EXPORT[source.platform]}), o indica los nombres con "
+            "«columns» en la configuración"
         )
     header = rows[position]
     columns = _find_columns(header, source)
@@ -110,9 +115,34 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
 
     metrics = [metric for metric in METRICS if metric in columns]
     result = parse_numbers(table[metrics], path.name, source.decimal).fillna(0.0)
+    _check_account_total(rows[position + 1 :], columns[SPEND], result[SPEND].sum(), path, source)
     result.insert(0, "canal", _assign_channel(table, source, path.name))
     result.insert(0, DATE, dates)
     return result.groupby([DATE, "canal"], as_index=False).sum()
+
+
+def _check_account_total(
+    rows: list[list[str]], spend_at: int, spend: float, path: Path, source: SourceConfig
+) -> None:
+    """Reject exports that leave campaigns out, using the account total Google adds."""
+    totals = [
+        row[spend_at]
+        for row in rows
+        if len(row) > spend_at
+        and any(re.match(r"total: (cuenta|account)$", _normalize(cell)) for cell in row)
+    ]
+    if not totals:
+        return
+    # The rest of the column tells which decimal separator the file uses.
+    amounts = [row[spend_at] for row in rows if len(row) > spend_at]
+    numbers = parse_numbers(pd.DataFrame({SPEND: amounts}), path.name, source.decimal)[SPEND]
+    account = float(numbers[amounts.index(totals[0])])
+    if account > 0 and abs(account - spend) / account > 0.005:
+        raise DataError(
+            f"{path.name}: las campañas suman {spend:.2f} y el total de la cuenta es "
+            f"{account:.2f}. Quita los filtros del informe para incluir también las campañas "
+            "pausadas y eliminadas"
+        )
 
 
 def _is_total(cell: str) -> bool:
@@ -148,7 +178,7 @@ def _row_dates(table: pd.DataFrame, name: str, source: SourceConfig, weekly: boo
     if not ((days == 1) | whole_week).all():
         raise DataError(
             f"{name}: hay filas que cubren varios días. Exporta el informe con "
-            "Desglose > Por tiempo > Día"
+            f"{DAILY_EXPORT['meta_ads']}"
         )
     return start.reindex(table.index)
 

@@ -1,0 +1,76 @@
+# Cómo calcula la herramienta
+
+Primero va la explicación sin fórmulas y después el detalle técnico.
+
+## La idea
+
+Las ventas de cada semana son una suma de piezas:
+
+| Pieza | Ejemplo |
+|---|---|
+| Ventas de base | Lo que se vendería sin publicidad ni promociones |
+| Tendencia | La marca crece o cae poco a poco |
+| Temporada | En enero se compra distinto que en junio |
+| Festivos, Black Friday y Navidad | Picos y bajones de calendario |
+| Otros factores | Promociones, precio, visitas orgánicas |
+| Cada canal de pago | Lo que añade Meta, Google, etc. |
+| Azar | Lo que ninguna de las anteriores explica |
+
+El modelo busca qué combinaciones de piezas encajan con el histórico. Como suele haber muchas que encajan, no da una cifra sino un rango: «el ROAS de Meta está entre 2,2 y 4,1».
+
+**Arrastre.** Parte del efecto de un anuncio llega en semanas posteriores.
+
+**Saturación.** Cada euro adicional rinde menos que el anterior.
+
+**Supuestos de partida (priors).** Lo que el modelo considera razonable antes de ver los datos. Pesan más cuantos menos datos haya o cuanto más se parezcan los canales entre sí.
+
+## Qué significa cada resultado
+
+- **Contribución:** ventas que no habrían ocurrido con gasto cero en ese canal, según el modelo.
+- **ROAS:** contribución dividida entre gasto. Dice cómo ha ido hasta ahora.
+- **ROAS marginal:** lo que devuelve cada euro si se gasta un 1 % más. Es el que sirve para decidir dónde poner el siguiente euro.
+- **Curva de respuesta:** ventas por periodo según el gasto. Más allá del gasto máximo visto se marca como no observada.
+
+La fila `base` de las contribuciones es todo lo que no explican los canales, azar incluido, para que las partes sumen las ventas reales.
+
+## Detalle técnico
+
+    ventas_t = intercepto + tendencia_t + Fourier_t + Σ γ_j · control_j,t + Σ β_c · S(A(gasto_c,t)) + ε_t
+
+- Motor: PyMC-Marketing 1.6.1, muestreo NUTS. Cuatro cadenas, 1500 pasos de calentamiento, 1000 muestras y `target_accept` 0,99.
+- Escalas: ventas y gastos se dividen entre su máximo en el entrenamiento. Los controles se llevan a ±1 con los datos de entrenamiento, y esa escala se reutiliza al predecir.
+- Arrastre `A`: geométrico, o densidad Weibull, por canal. Ventana `adstock_window`, y pesos que suman uno. El gasto anterior al primer periodo cuenta como cero.
+- Saturación `S`: `hill`, x^s/(x^s+κ^s), o `logistic`, tanh(ln 3/2 · x/κ). En ambas κ es el gasto con la mitad del efecto máximo. Con s mayor que 1 la curva tiene forma de S: gastar muy poco apenas se nota. La logística no admite esa forma.
+- Estacionalidad: dos armónicos de Fourier anuales. En datos diarios se añade el día de la semana.
+- Tendencia: lineal. Un cambio brusco de rumbo del negocio no queda recogido.
+- El orgánico entra como control lineal: se mide pero no tiene ROAS.
+- Los intervalos son del 90 %, salvo que se indique otro nivel.
+
+### Supuestos de partida (priors)
+
+> Aprobado por Gema el 2026-12-30. Conjunto `roas_free_shape`.
+
+| Parámetro | Prior | Justificación |
+|---|---|---|
+| ROAS de cada canal | LogNormal(0,2; 0,9): mitad de los casos por debajo de 1,2 y 90 % por debajo de 3,9 | El de Meridian. Se expresa en ROAS, no en ventas, para que un canal con poco gasto no parezca enorme antes de ver los datos |
+| κ, gasto con la mitad del efecto | Normal truncada en torno a 0,8 veces el gasto mediano, entre 0,1 y 10 veces | El de Meridian |
+| s, forma de la curva | LogNormal(0,2; 0,45): 90 % entre 0,6 y 2,6 | Cerca del rango 0,5 a 3 de Robyn. Admite curvas con y sin arranque lento |
+| Arrastre geométrico | Beta(3; 3), centrada en 0,5 | Jin et al. (2017) |
+| Arrastre Weibull | λ ~ Gamma(media 2, desv. 1), k ~ Gamma(media 3, desv. 1) | Criterio propio: máximo en las primeras semanas. Sin comparar con alternativas |
+| Base, controles, temporada | Normal(0,5; 0,5), Normal(0; 0,5), Laplace(0; 0,1), sobre ventas divididas entre su máximo | Criterio propio: amplios, pero sin admitir una promoción que multiplique las ventas por varias veces |
+
+El prior de ROAS es exacto solo con los valores típicos de arrastre y curva. Para otros valores es aproximado.
+
+Resultado de compararlo con otros tres conjuntos: [PROGRESS.md](PROGRESS.md), fase 3.
+
+### Experimentos de incrementalidad
+
+Se cargan en `experiments`, en la configuración del cliente. Cada uno añade al modelo una observación: el cambio de ventas medido al pasar de un gasto a otro, con su error. El modelo compara ese dato con su curva en régimen estable, así que el experimento debe durar lo bastante para recoger el arrastre. Las cantidades son por periodo, semana o día.
+
+### Limitaciones conocidas
+
+- Si el gasto sube cuando ya se iba a vender más, el modelo se lo atribuye al canal.
+- Canales que suben y bajan siempre juntos no se pueden separar sin experimentos.
+- No se modelan interacciones entre canales, por ejemplo que YouTube aumente las búsquedas en Google.
+- Un canal con muy pocas ventas atribuibles, alrededor del 1 o 2 % del total, no se puede medir bien: el resultado depende sobre todo del supuesto de partida.
+- No admite datos por zona.

@@ -1,0 +1,298 @@
+"""BaseMMM built on PyMC-Marketing. The only package that imports it is mmm.models."""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Self
+
+import numpy as np
+import pandas as pd
+from pymc_marketing.mmm import MMM, HillSaturation
+
+from mmm.config import ClientConfig
+from mmm.features.design import Design
+from mmm.features.transforms import adstock, geometric_weights, weibull_weights
+from mmm.ingest.schema import DATE, GEO, SALES, SPEND, DataError, media_column
+from mmm.models.adstock import PerChannelAdstock
+from mmm.models.base import LEVEL, Array, BaseMMM, interval
+from mmm.models.priors import PRIOR_SETS
+from mmm.models.saturation import ConcaveHill, HalfLogistic, saturate
+
+BASELINE = "base"
+
+
+@dataclass(frozen=True)
+class SamplerSettings:
+    """How long and how carefully the engine explores.
+
+    With a lower ``target_accept`` some synthetic shops showed divergences.
+    """
+
+    chains: int = 4
+    cores: int = 4
+    draws: int = 1000
+    tune: int = 1500
+    target_accept: float = 0.99
+
+
+class PyMCMarketingMMM(BaseMMM):
+    """Additive Bayesian MMM with Hill saturation and adstock chosen by channel."""
+
+    def __init__(  # noqa: D107 - described in the class
+        self,
+        config: ClientConfig,
+        priors: str | None = None,
+        sampler: SamplerSettings | None = None,
+        yearly_terms: int = 2,
+    ) -> None:
+        priors = priors or config.priors
+        if priors not in PRIOR_SETS:
+            raise ValueError(f"Conjunto de priors desconocido: {priors}")
+        self.config = config
+        self.priors = priors
+        self.sampler = sampler or SamplerSettings()
+        self.yearly_terms = yearly_terms
+        self._engine: Any = None
+        self._design: Design | None = None
+        self._spend: pd.DataFrame | None = None
+
+    @property
+    def channels(self) -> list[str]:
+        """Paid channels, in configuration order."""
+        return self.config.channel_names
+
+    @property
+    def idata(self) -> Any:
+        """Posterior and diagnostics of the engine."""
+        return self._fitted().idata
+
+    def fit(self, table: pd.DataFrame) -> Self:
+        """Estimate the model from a canonical table."""
+        if GEO in table:
+            raise DataError("El modelo todavía no admite datos por zona («geo»)")
+        spend = self._spend_of(table)
+        if idle := [channel for channel in self.channels if spend[channel].max() <= 0]:
+            raise DataError(f"Canales sin gasto, quítalos de la configuración: {', '.join(idle)}")
+        self._design = Design.from_table(table, self.config)
+        self._spend = spend
+        chosen = PRIOR_SETS[self.priors](table, self.config)
+        self._engine = MMM(
+            date_column=DATE,
+            channel_columns=self.channels,
+            target_column=SALES,
+            control_columns=self._design.columns,
+            adstock=PerChannelAdstock(
+                kinds=[channel.adstock for channel in self.config.channels],
+                l_max=self.config.adstock_window,
+                priors=chosen.adstock,
+            ),
+            saturation=self._curve(chosen.saturation),
+            yearly_seasonality=self.yearly_terms,
+            model_config=chosen.model or None,
+        )
+        inputs, sales = self._inputs(table), table[SALES].reset_index(drop=True)
+        self._engine.build_model(inputs, sales)
+        if self.config.experiments:
+            self._engine.add_lift_test_measurements(self._lift_tests())
+        self._engine.fit(
+            inputs,
+            sales,
+            chains=self.sampler.chains,
+            cores=self.sampler.cores,
+            draws=self.sampler.draws,
+            tune=self.sampler.tune,
+            target_accept=self.sampler.target_accept,
+            random_seed=self.config.seed,
+            progressbar=False,
+        )
+        return self
+
+    def predict(self, future: pd.DataFrame, level: float = LEVEL) -> pd.DataFrame:
+        """Predict sales for the periods right after training."""
+        samples = self._fitted().sample_posterior_predictive(
+            self._inputs(future),
+            include_last_observations=True,
+            extend_idata=False,
+            random_seed=self.config.seed,
+            progressbar=False,
+        )
+        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(future), -1)
+        rows = [interval(row * self._sales_scale(), level) for row in draws]
+        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
+        out.insert(0, DATE, future[DATE].to_numpy())
+        return out
+
+    def media_draws(self, spend: pd.DataFrame | None = None) -> Array:
+        """Sales caused by each channel under a spend plan (see ``BaseMMM``)."""
+        plan = self._training_spend() if spend is None else spend[self.channels]
+        maxima = self._training_spend().max()
+        posterior = self._parameters()
+        window = self.config.adstock_window
+        out = np.empty((len(posterior["beta"]), len(plan), len(self.channels)))
+        for j, channel in enumerate(self.config.channels):
+            x = plan[channel.name].to_numpy(dtype=float) / maxima[channel.name]
+            for i in range(len(out)):
+                if channel.adstock == "weibull":
+                    weights = weibull_weights(posterior["lam"][i, j], posterior["k"][i, j], window)
+                else:
+                    weights = geometric_weights(posterior["alpha"][i, j], window)
+                out[i, :, j] = adstock(x, weights)
+        kappa, slope = posterior["kappa"][:, None, :], posterior["slope"][:, None, :]
+        share = saturate(self.config.saturation, out, kappa, slope)
+        effect = posterior["beta"][:, None, :] * share
+        return np.asarray(effect * self._sales_scale(), dtype=float)
+
+    def contributions(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales attributed to each channel and to the baseline in training."""
+        by_channel = self.media_draws().sum(axis=1)
+        sales = self._total_sales()
+        # What the channels do not explain, so that the parts add up to real sales.
+        parts = np.column_stack([by_channel, sales - by_channel.sum(axis=1)])
+        rows = [interval(column, level) for column in parts.T]
+        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
+        out.insert(0, "canal", [*self.channels, BASELINE])
+        out["porcentaje"] = out["media"] / sales
+        return out
+
+    def roas_draws(self, increase: float = 0.01) -> tuple[Array, Array]:
+        """Draws of average and marginal ROAS, with one column per channel."""
+        spend = self._training_spend()
+        total = spend.sum().to_numpy()
+        now = self.media_draws().sum(axis=1)
+        more = self.media_draws(spend * (1 + increase)).sum(axis=1)
+        return now / total, (more - now) / (increase * total)
+
+    def roas(self, level: float = LEVEL) -> pd.DataFrame:
+        """Average ROAS and ROAS of an extra 1 % of spend, by channel."""
+        frames = []
+        for name, draws in zip(("roas", "roas_marginal"), self.roas_draws(), strict=True):
+            columns = [name, f"{name}_minimo", f"{name}_maximo"]
+            frames.append(pd.DataFrame([interval(d, level) for d in draws.T], columns=columns))
+        out = pd.concat(frames, axis=1)
+        out.insert(0, "canal", self.channels)
+        return out
+
+    def response_curves(
+        self, multipliers: Array | None = None, level: float = LEVEL
+    ) -> pd.DataFrame:
+        """Sales per period as constant spend varies, by channel.
+
+        Args:
+            multipliers: Spend as a multiple of the channel's average.
+            level: Probability inside the interval.
+
+        Returns:
+            Long table. ``observado`` is false beyond the highest spend seen in training,
+            where the curve is an extrapolation.
+        """
+        steps = np.linspace(0, 2, 21) if multipliers is None else multipliers
+        spend = self._training_spend()
+        posterior = self._parameters()
+        rows = []
+        for j, channel in enumerate(self.channels):
+            amounts = steps * float(spend[channel].mean())
+            scaled = amounts[:, None] / float(spend[channel].max())
+            kappa, slope = posterior["kappa"][:, j], posterior["slope"][:, j]
+            share = saturate(self.config.saturation, scaled, kappa, slope)
+            curves = posterior["beta"][:, j] * share * self._sales_scale()
+            for amount, draws in zip(amounts, curves, strict=True):
+                seen = bool(amount <= spend[channel].max())
+                rows.append((channel, float(amount), *interval(draws, level), seen))
+        columns = ["canal", "gasto", "ventas", "minimo", "maximo", "observado"]
+        return pd.DataFrame(rows, columns=columns)
+
+    def save(self, folder: Path) -> None:
+        """Write the fitted model to a folder."""
+        engine = self._fitted()
+        folder.mkdir(parents=True, exist_ok=True)
+        engine.save(str(folder / "model.nc"))
+        self._training_spend().to_csv(folder / "spend.csv", index=False)
+        assert self._design is not None
+        settings = {
+            "config": self.config.model_dump(),
+            "priors": self.priors,
+            "yearly_terms": self.yearly_terms,
+            "sampler": vars(self.sampler),
+            "design": self._design.to_dict(),
+        }
+        (folder / "model.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+    @classmethod
+    def load(cls, folder: Path) -> Self:
+        """Read a model written by ``save``."""
+        settings = json.loads((folder / "model.json").read_text(encoding="utf-8"))
+        model = cls(
+            ClientConfig.model_validate(settings["config"]),
+            settings["priors"],
+            SamplerSettings(**settings["sampler"]),
+            settings["yearly_terms"],
+        )
+        model._design = Design.from_dict(settings["design"])
+        model._spend = pd.read_csv(folder / "spend.csv")
+        model._engine = MMM.load(str(folder / "model.nc"))
+        return model
+
+    def _fitted(self) -> Any:
+        if self._engine is None:
+            raise RuntimeError("El modelo no está ajustado. Ejecuta antes «fit»")
+        return self._engine
+
+    def _training_spend(self) -> pd.DataFrame:
+        self._fitted()
+        assert self._spend is not None
+        return self._spend
+
+    def _spend_of(self, table: pd.DataFrame) -> pd.DataFrame:
+        columns = {media_column(channel, SPEND): channel for channel in self.channels}
+        return table[list(columns)].rename(columns=columns).astype(float).reset_index(drop=True)
+
+    def _inputs(self, table: pd.DataFrame) -> pd.DataFrame:
+        assert self._design is not None
+        controls = self._design.transform(table).reset_index(drop=True)
+        dates = table[DATE].reset_index(drop=True)
+        return pd.concat([dates, self._spend_of(table), controls], axis=1)
+
+    def _curve(self, priors: dict[str, Any]) -> Any:
+        """Saturation of the engine. The S-shaped Hill is used only if its slope has a prior."""
+        if self.config.saturation == "logistic":
+            return HalfLogistic(priors={k: v for k, v in priors.items() if k != "slope"})
+        if priors and "slope" not in priors:
+            return ConcaveHill(priors=priors)
+        return HillSaturation(priors=priors)
+
+    def _lift_tests(self) -> pd.DataFrame:
+        """Experiments with the column names of the engine."""
+        names = {
+            "spend": "x",
+            "spend_change": "delta_x",
+            "sales_change": "delta_y",
+            "sales_error": "sigma",
+        }
+        rows = [experiment.model_dump() for experiment in self.config.experiments]
+        return pd.DataFrame(rows).rename(columns=names)
+
+    def _sales_scale(self) -> float:
+        return float(self._fitted().scalers["_target"])
+
+    def _total_sales(self) -> float:
+        return float(self.idata["constant_data"]["target_data"].sum())
+
+    def _parameters(self) -> dict[str, Array]:
+        """Posterior draws by parameter, with one row per draw and one column per channel."""
+        posterior = self.idata["posterior"]
+        count = posterior.sizes["chain"] * posterior.sizes["draw"]
+        out: dict[str, Array] = {}
+        for prefix, names in (
+            ("adstock", ("alpha", "lam", "k")),
+            ("saturation", ("slope", "kappa", "beta")),
+        ):
+            for name in names:
+                variable = f"{prefix}_{name}"
+                if variable not in posterior:  # curves without slope
+                    out[name] = np.ones((count, len(self.channels)))
+                    continue
+                draws = posterior[variable].sel(channel=self.channels)
+                out[name] = (
+                    draws.transpose("chain", "draw", "channel").to_numpy().reshape(count, -1)
+                )
+        return out

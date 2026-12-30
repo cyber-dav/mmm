@@ -48,6 +48,25 @@ class SourceConfig(StrictModel):
     date_format: str | None = None
 
 
+class ExperimentConfig(StrictModel):
+    """Result of an incrementality experiment (lift test) on one channel.
+
+    Amounts are per period of the model: weekly money if the model is weekly.
+    """
+
+    channel: str
+    spend: float = Field(ge=0)
+    spend_change: float
+    sales_change: float
+    sales_error: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _possible_change(self) -> Self:
+        if self.spend_change == 0 or self.spend + self.spend_change < 0:
+            raise ValueError("spend_change no puede ser cero ni dejar el gasto por debajo de cero")
+        return self
+
+
 class ClientConfig(StrictModel):
     """Everything that changes from one client to another."""
 
@@ -56,12 +75,17 @@ class ClientConfig(StrictModel):
     country: str = Field(default="ES", pattern=r"^[A-Z]{2}$")
     currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
     adstock_window: int = Field(default=8, gt=0)
+    saturation: Literal["hill", "logistic"] = "hill"
+    priors: Literal["roas_free_shape", "roas_lognormal", "roas_halfnormal", "generic"] = (
+        "roas_free_shape"
+    )
     seed: int = 42
     channels: list[ChannelConfig] = Field(min_length=1)
     organic: list[str] = []
     controls: list[ControlConfig] = []
     sales_file: str = "ventas.csv"
     sources: list[SourceConfig] = []
+    experiments: list[ExperimentConfig] = []
 
     @model_validator(mode="after")
     def _consistent_names(self) -> Self:
@@ -81,6 +105,11 @@ class ClientConfig(StrictModel):
                     raise ValueError(
                         f"El archivo {source.file} usa un canal sin definir: {channel}"
                     )
+        for experiment in self.experiments:
+            if experiment.channel not in self.channel_names:
+                raise ValueError(
+                    f"Hay un experimento de un canal sin definir: {experiment.channel}"
+                )
         return self
 
     @property

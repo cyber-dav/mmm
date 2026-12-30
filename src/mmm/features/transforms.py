@@ -17,11 +17,13 @@ def geometric_weights(alpha: float, l_max: int) -> Array:
 
 def weibull_weights(lam: float, k: float, l_max: int) -> Array:
     """Weibull density over the window, scaled to 0-1 and then to sum one."""
-    t = np.arange(1, l_max + 1) / lam
-    density = t ** (k - 1) * np.exp(-(t**k))
     if l_max == 1:
         return np.ones(1)
-    scaled = (density - density.min()) / (density.max() - density.min())
+    log_t = np.log(np.arange(1, l_max + 1)) - np.log(lam)
+    # Logarithms keep the shape when every density is too small to represent.
+    log_density = (k - 1) * log_t - np.exp(np.minimum(k * log_t, 700.0))
+    density = np.exp(log_density - log_density.max())
+    scaled = (density - density.min()) / (1 - density.min())
     return np.asarray(scaled / scaled.sum(), dtype=float)
 
 

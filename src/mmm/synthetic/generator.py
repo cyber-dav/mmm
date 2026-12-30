@@ -102,6 +102,10 @@ SCENARIOS: dict[str, Scenario] = {
         "TikTok no aporta ninguna venta y el modelo debería notarlo",
         channels=(*CHANNELS[:3], replace(CHANNELS[3], effect=0.0)),
     ),
+    "s_curve": Scenario(
+        "Gastar poco casi no se nota: hay que llegar a un mínimo para que funcione",
+        channels=tuple(replace(channel, slope=2.0) for channel in CHANNELS),
+    ),
 }
 
 

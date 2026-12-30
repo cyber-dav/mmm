@@ -70,3 +70,44 @@ Error en la contribución total de cada canal según los priors usados:
 - No hay festivos autonómicos, y `geo` no se combina con informes de plataforma.
 
 **Estado:** cerrada.
+
+## Fase 3: modelo (2026-12-30)
+
+**Plan:** construir el modelo completo tras una interfaz común, comparar supuestos de partida en varias tiendas sintéticas y proponer uno a Gema antes de fijarlo.
+
+**Hecho**
+- `BaseMMM` y su versión con PyMC-Marketing: ajuste, predicción, contribuciones, ROAS medio y marginal, curvas, guardado y carga.
+- Saturación Hill o logística, y experimentos de incrementalidad desde la configuración.
+- Nueva tienda sintética `s_curve`, con arranque lento. Sin ella la comparación favorecía a las curvas sin forma de S, porque todas las tiendas anteriores usaban esa misma curva.
+- Corregido un fallo propio: los pesos Weibull de NumPy daban valores no numéricos con parámetros extremos.
+- [Metodología](methodology.md).
+
+**Comparación de priors** (`notebooks/phase3_prior_comparison.py`, datos en `docs/research/data/`): seis tipos de tienda, tres semillas cada uno, cuatro conjuntos, 72 ajustes. Hay 69 casos de canal con ROAS real mayor que cero.
+
+| Conjunto | Error típico del ROAS | Sesgo típico | Verdad dentro del rango del 90 % | Error típico del ROAS marginal |
+|---|---|---|---|---|
+| `generic`, sin contar con el gasto | 63 % | +63 % | 78 % | 26 % |
+| `roas_halfnormal` | 46 % | +46 % | 90 % | 19 % |
+| `roas_lognormal`, como Meridian | 37 % | +37 % | 91 % | 21 % |
+| **`roas_free_shape`** (propuesto) | **29 %** | +8 % | 100 % | 18 % |
+
+**Lectura honesta**
+- **Un error típico del 29 % sigue siendo grande**, y los rangos son anchos: lo habitual es que midan el doble del valor real. Que la verdad caiga siempre dentro indica rangos más bien prudentes.
+- **El canal pequeño (TikTok, 1 o 2 % de las ventas) sale mal con todos los conjuntos.** Con el propuesto, el error típico es del +126 %.
+- **Un canal que no aporta nada no se detecta por su ROAS medio:** el modelo le da entre 1,3 y 1,7, con un mínimo de 0,2 a 0,3. Es el supuesto de partida, no los datos. Solo un experimento lo corrige.
+- En la tienda con arranque lento, el ROAS se sobreestima un 47 % de forma típica, frente a más del 110 % de los otros conjuntos.
+- La elección se ha hecho mirando estas tiendas, así que sus errores son algo optimistas. La fase 4 debe usar semillas nuevas.
+- Los ajustes de la comparación fueron cortos, y 11 de los 18 del conjunto propuesto tuvieron divergencias. Con el ajuste definitivo, más lento, los dos peores casos bajan de 23 y 7 divergencias a 0, con R-hat por debajo de 1,004. Los otros no se han repetido.
+
+**Sin comparar:** arrastre Weibull con otros priors, curva logística y número de armónicos.
+
+**Prueba con descargas reales de Meta y Google (2026-12-30):** los archivos no se han subido al repositorio ni se usan en tests.
+- Las dos se rechazan, como debe ser, porque traen el total del mes y no el gasto de cada día.
+- En una copia temporal con una fecha ficticia, el lector obtiene exactamente las mismas sumas que los archivos.
+- El informe de Google dejaba fuera alrededor del 6 % del gasto por tener campañas filtradas, y el lector no lo veía. Ahora lo detecta y lo rechaza.
+- Las dos cuentas publicitarias usan monedas distintas. La herramienta aún no convierte monedas: pendiente.
+
+**Pruebas:** 118 de 118 pasan (106 rápidas y de motor, 12 del modelo). `ruff` y `mypy` sin errores. Cobertura del 97 %, y del 96 % o más en cada archivo de `models`.
+
+**Estado:** cerrada. Gema aprobó los priors el 2026-12-30. Se está comprobando si sirven para clientes con ROAS alto.
+

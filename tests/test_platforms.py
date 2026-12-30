@@ -97,3 +97,12 @@ def test_rules_need_campaign_column(tmp_path: Path) -> None:
     rules = [{"contains": "a", "channel": "b"}]
     with pytest.raises(DataError, match="campaña"):
         read(tmp_path, "Day,Cost\n2024-01-01,1\n", "google_ads", rules=rules)
+
+
+def test_google_export_that_leaves_campaigns_out_is_rejected(tmp_path: Path) -> None:
+    complete = GOOGLE + "Total: Cuenta\t --\tEUR\t1.344,50\t61.000\t119\t6,5\n"
+    filtered = GOOGLE + "Total: Cuenta\t --\tEUR\t1.500,00\t70.000\t130\t7,0\n"
+
+    assert read(tmp_path, complete, "google_ads")["gasto"].sum() == 1344.5
+    with pytest.raises(DataError, match="pausadas"):
+        read(tmp_path, filtered, "google_ads")

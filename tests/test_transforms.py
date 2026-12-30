@@ -39,3 +39,10 @@ def test_basic_properties() -> None:
     for weights in (geometric_weights(0.5, 6), weibull_weights(3, 2, 6), weibull_weights(3, 2, 1)):
         assert weights.sum() == pytest.approx(1)
     assert hill(np.array([0.0, 2.0]), 2.0, 1.5).tolist() == [0.0, 0.5]
+
+
+def test_weibull_weights_are_finite_when_every_density_underflows() -> None:
+    weights = weibull_weights(lam=0.05, k=6.0, l_max=8)
+
+    assert np.isfinite(weights).all()
+    assert weights.sum() == pytest.approx(1)
