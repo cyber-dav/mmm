@@ -59,3 +59,4 @@
 | 2026-12-31 | A la respuesta «No lo sé» sobre el presupuesto, el análisis se calcula de las dos formas y solo aconseja lo que sale en ambas | En 21 tiendas inventadas, «gana» acertó 12 de 12 con los dos cálculos y 17 de 20 con uno. Tarda más |
 | 2026-12-31 | El consejo sobre el gasto total mueve como mucho un 20 % de una vez, y subirlo se presenta siempre como prueba | «Gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11. Solo cuenta la primera compra |
 | 2026-12-31 | Las pantallas se dividen en Preparar, Decidir y Entender, y cada cifra abre una ficha con qué significa, qué hacer y de dónde sale | Lo pedía Gema: que cualquiera entienda los datos. La estructura se puede cambiar |
+| 2026-12-31 | Las ventas por zona solo pueden volver un consejo más prudente, nunca mejorarlo | En tiendas inventadas evitan 5 de 7 «gana dinero» falsos y añaden 16 «pierde dinero» correctos. A cambio se pierden los 9 «gana» correctos |

@@ -9,10 +9,11 @@ import pytest
 
 from mmm.config import BrandConfig, ClientConfig, load_config, save_config
 from mmm.evaluation.checks import Check
-from mmm.optimization.advice import Advice, ChannelAdvice
+from mmm.optimization.advice import Advice, ChannelAdvice, _zones_say
 from mmm.reporting.charts import curve, fit_lines, nice_ticks, ranges
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
 from mmm.reporting.report import _advice, _budget, _logo, _status
+from mmm.reporting.words import phrases
 
 CONFIG = ClientConfig.model_validate({"client": "a", "channels": [{"name": "meta_ads"}]})
 
@@ -129,3 +130,23 @@ def test_advice_says_whether_the_next_euro_pays_and_how_to_test() -> None:
     without_margin = _advice(CONFIG, Advice([], [replace(channel, pays=None)]), None)
     assert "margen" not in without_margin
     assert "afinaría" not in without_margin
+
+
+def test_advice_says_what_the_zones_add() -> None:
+    loses = ChannelAdvice("tiktok", "bajar", "probable", 100, 80, 80, (0.5, 3.2), "pierde")
+    alone = phrases(CONFIG, loses, 2.5)
+    assert "según el modelo" in alone.why
+    changed = phrases(CONFIG, replace(loses, zones="cambia"), 2.5)
+    assert "sale que pierde dinero" in changed.why
+    assert "ventas por zona" in changed.certainty
+    assert "sale lo mismo" in phrases(CONFIG, replace(loses, zones="coincide"), 2.5).why
+    earns = replace(loses, action="mantener", step=100, pays="dudoso", zones="cambia")
+    assert "no lo confirma" in phrases(CONFIG, earns, 2.5).why
+
+
+def test_zones_are_mentioned_only_when_they_add_something() -> None:
+    alone = {"a": "gana", "b": "dudoso", "c": "pierde", "d": "dudoso"}
+    both = {"a": "dudoso", "b": "pierde", "c": "pierde", "d": "dudoso"}
+    ranges = {"a": (1.0, 4.0), "b": (0.0, 2.0), "c": (0.0, 2.0), "d": (1.0, 4.0)}
+    said = _zones_say(alone, both, ranges, 2.5)
+    assert said == {"a": "cambia", "b": "cambia", "c": "coincide"}
