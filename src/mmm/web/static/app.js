@@ -1,14 +1,15 @@
 // Pages to load the data and calculate, and the way from one page to another.
 import { view, crumb, toast, CHANNELS, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
+import { morePart, connectPart } from "./sources.js";
 import { SCREENS } from "./screens.js";
 
 const COUNTRIES = { ES: "España", CO: "Colombia", MX: "México", AR: "Argentina", CL: "Chile", PE: "Perú",
   EC: "Ecuador", US: "Estados Unidos", PT: "Portugal", FR: "Francia", IT: "Italia", DE: "Alemania",
   GB: "Reino Unido" };
 const KINDS = { no: "No usar", fecha: "Fecha", ventas: "Ventas", gasto: "Gasto de un canal",
-  promocion: "Descuento o promoción", organico: "Visitas orgánicas", busquedas: "Búsquedas de la marca", stock: "Falta de stock", control: "Otro dato que influye",
+  promocion: "Descuento o promoción", organico: "Visitas orgánicas", busquedas: "Búsquedas de la marca", stock: "Falta de stock", bruto: "Ventas brutas", descuento: "Importe descontado", control: "Otro dato que influye",
   medicion: "Impresiones o clics" };
-const PLATFORMS = { meta_ads: "Meta Ads", google_ads: "Google Ads" };
+export const PLATFORMS = { meta_ads: "Meta Ads", google_ads: "Google Ads" };
 const HELP = {
   sales: ["En Shopify, entra en Analytics > Informes y pulsa Nueva exploración.",
     "Abre el editor de consultas, pega el texto de abajo y ejecútalo. Cambia la primera fecha si tienes más historia.",
@@ -69,10 +70,18 @@ async function home() {
     const state = await api("POST", "/api/demo"); go("cliente", state.form.client, "datos");
   }) }, "Probar con una tienda inventada");
   if (!clients.length) return view.replaceChildren(hero(demo));
+  const list_ = h("ul", { className: "clients" });
+  const orders = { nombre: ["Nombre", (a, b) => a.name.localeCompare(b.name, "es")], reciente: ["Análisis más reciente", (a, b) => (b.runs[0]?.created ?? "").localeCompare(a.runs[0]?.created ?? "")],
+    antiguo: ["Datos más antiguos", (a, b) => (a.summary?.last ?? "").localeCompare(b.summary?.last ?? "")], dudas: ["Más dudas abiertas", (a, b) => (b.summary?.doubts ?? -1) - (a.summary?.doubts ?? -1)] };
+  const draw = (order) => list_.replaceChildren(...[...clients].sort(orders[order][1]).map((c) => {
+    const { summary } = c;
+    const facts = summary ? [`Datos hasta el ${new Date(`${summary.last}T12:00`).toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric" })}`, summary.doubts ? `${summary.doubts} ${summary.doubts === 1 ? "canal por probar" : "canales por probar"}` : null].filter(Boolean).join(" · ") : null;
+    return h("li", {}, h("a", { href: `#/cliente/${c.client}/${c.runs.length ? "resumen" : "datos"}` },
+      h("div", {}, h("strong", {}, c.name), summary ? h("p", {}, summary.headline) : null, facts ? h("p", { className: "soft small" }, facts) : null), h("span", { className: "soft state" }, clientState(c)), icon("arrow-right")));
+  }));
+  draw("nombre");
   view.replaceChildren(h("section", { className: "band" }, h("h1", {}, "Clientes"), demo),
-    h("ul", { className: "clients" }, clients.map((c) => h("li", {},
-      h("a", { href: `#/cliente/${c.client}/${c.runs.length ? "resumen" : "datos"}` },
-        h("strong", {}, c.name), h("span", { className: "soft state" }, clientState(c)), icon("arrow-right"))))));
+    clients.length > 1 ? h("div", { className: "row sort" }, field("Ordenar por", select(Object.fromEntries(Object.entries(orders).map(([name, [text]]) => [name, text])), "nombre", draw))) : "", list_);
 }
 
 function newClient() {
@@ -145,12 +154,12 @@ async function client(id, tab, extra) {
 
 // Data
 
-function save(state) {
+export function save(state) {
   saving = saving.then(async () => { state.measured = (await api("PUT", base(state), state.form)).measured; }).catch(complain);
   return saving;
 }
 
-function picker(state, kind, current, words, accept, done) {
+export function picker(state, kind, current, words, accept, done) {
   const send = async (file) => {
     if (!file) return;
     const data = new FormData();
@@ -184,9 +193,9 @@ function reading(state, item, draw) {
 function salesPart(state, draw) {
   const sales = state.form.sales;
   const out = [h("div", {}, h("h2", {}, "Ventas de la tienda"), h("p", { className: "soft" }, "Obligatorio. Una fila por día, con todas las ventas.")),
-    picker(state, "sales", sales?.original, "Arrastra aquí el archivo CSV de ventas", ".csv,.txt", draw)];
+    picker(state, "sales", sales?.original, "Arrastra aquí el archivo de ventas, en CSV o Excel", ".csv,.txt,.xlsx", draw)];
   const how = [help("sales", "Cómo sacarlo de Shopify", h("pre", { className: "query" }, SHOPIFY)),
-    h("details", {}, h("summary", {}, "Si no usas Shopify"), h("p", { className: "soft small" }, "Prepara un CSV con una fila por día y dos columnas como mínimo: la fecha y las ventas totales de la tienda, no las que se atribuye cada plataforma. Lo ideal son dos años o más. Desde Excel: Archivo > Guardar como > CSV."))];
+    h("details", {}, h("summary", {}, "Si no usas Shopify"), h("p", { className: "soft small" }, "Prepara un CSV con una fila por día y dos columnas como mínimo: la fecha y las ventas totales de la tienda, no las que se atribuye cada plataforma. Lo ideal son dos años o más."))];
   if (!sales) return card(out, how);
   const kinds = sales.columns.map((role) => role.kind);
   const used = sales.columns.filter((role) => role.kind !== "no");
@@ -219,12 +228,12 @@ function salesPart(state, draw) {
 function sourcePart(state, platform, draw) {
   const title = PLATFORMS[platform];
   const source = state.form.sources[platform];
-  const out = [h("h2", {}, title), picker(state, platform, source?.original, `Arrastra aquí el informe de ${title}, en CSV`, ".csv,.txt", draw)];
+  const out = [h("h2", {}, title), picker(state, platform, source?.original, `Arrastra aquí el informe de ${title}, en CSV o Excel`, ".csv,.txt,.xlsx", draw)];
   if (!source) return card(out, help(platform));
   const parts = source.more ?? [];
   const more = [help(platform), h("div", { className: "parts" }, parts.map((part, i) => h("p", {}, icon("file-text"), part.original,
     h("button", { className: "link", type: "button", onclick: () => { parts.splice(i, 1); save(state); draw(); } }, "Quitar"))),
-    picker(state, `more-${platform}`, null, "¿Vino en varias partes? Añade otra con fechas distintas", ".csv,.txt", draw))];
+    picker(state, `more-${platform}`, null, "¿Vino en varias partes? Añade otra con fechas distintas", ".csv,.txt,.xlsx", draw))];
   const foreign = (source.account_currency ?? state.form.currency) !== state.form.currency;
   const known = source.account_currency && !foreign;
   if (known) out.push(h("p", { className: "soft" }, `Cuenta en ${source.account_currency}, como la tienda.`));
@@ -417,7 +426,7 @@ async function dataPage(state, body, wanted) {
           status();
         })), clientPart(state, draw)],
       archivos: () => [salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
-        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), channelsPart(state)],
+        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), channelsPart(state), morePart(state, draw), connectPart(state, draw)],
       preguntas: () => [card(h("div", {}, h("h2", {}, "Lo que no cuentan los archivos"), h("p", { className: "soft" }, "Son los motivos más habituales de un resultado equivocado. Si no sabes algo, dilo: es mejor que adivinar.")),
         Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw), marginPart(state), testsPart(state, draw)],
       revisar: () => [result],
@@ -557,4 +566,6 @@ document.addEventListener("pointermove", (event) => {
   tip.style.top = `${Math.max(event.clientY - box.height - 12, 8)}px`;
 });
 addEventListener("hashchange", route);
+const back = new URLSearchParams(location.search ?? "").get("conectado"); // after giving permission on a platform
+if (back) history.replaceState(null, "", `/#/cliente/${encodeURIComponent(back)}/datos/archivos`);
 route();

@@ -22,11 +22,13 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Respon
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from mmm.connect.service import Connector
 from mmm.ingest.build import Dataset
 from mmm.ingest.extras import KINDS
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
+from mmm.web.connections import connection_routes
 from mmm.web.forms import (
     ClientForm,
     FormError,
@@ -41,6 +43,7 @@ from mmm.web.forms import (
 )
 from mmm.web.jobs import CANCEL, read_job, start_job
 from mmm.web.workspace import Workspace, fingerprint, readable
+from mmm.web.zone_tests import ZoneTests
 
 STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD = 50 * 1024 * 1024
@@ -77,6 +80,7 @@ class Api:
         """Work on the data of a folder."""
         self.space = Workspace(root)
         self.starting = threading.Lock()
+        self.zones = ZoneTests(self.space)
 
     def routes(self) -> list[Route]:
         """Addresses of the application."""
@@ -100,6 +104,7 @@ class Api:
             ("GET", client + "/runs/{run}/budget", self.budget_options),
             ("POST", client + "/runs/{run}/budget", self.budget),
             ("POST", client + "/runs/{run}/what-if", self.what_if),
+            *self.zones.routes(),
         ]
         plain = [Route(path, self._json(call), methods=[method]) for method, path, call in table]
         return [
@@ -660,7 +665,10 @@ async def _index(_: Request) -> Response:
 
 
 def create_app(
-    root: Path, hosts: Sequence[str] = HOSTS, middleware: Sequence[Middleware] = ()
+    root: Path,
+    hosts: Sequence[str] = HOSTS,
+    middleware: Sequence[Middleware] = (),
+    address: str | None = None,
 ) -> Starlette:
     """Application over a folder with the data of every client.
 
@@ -668,11 +676,13 @@ def create_app(
         root: Folder with the data.
         hosts: Names under which it answers. By default, only this computer.
         middleware: More layers, before the application's own ones.
+        address: Public address, if it is not the one that the browser uses.
     """
     return Starlette(
         routes=[
             Route("/", _index),
             *Api(root).routes(),
+            *connection_routes(Connector(Workspace(root)), address),
             Mount("/static", StaticFiles(directory=STATIC)),
         ],
         middleware=[

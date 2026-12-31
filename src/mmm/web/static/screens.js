@@ -9,6 +9,8 @@ const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "
 const month = (text) => `${MONTHS[Number(text.slice(5, 7)) - 1]} ${text.slice(2, 4)}`;
 const day = (text) => new Date(`${text}T12:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 const one = (value) => number(value, 1);
+// Zones come without capitals or accents, so that every source names them alike.
+const placeName = (zone) => zone.split("_").map((word, i) => (i && ["de", "del", "y", "la", "las", "los"].includes(word) ? word : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
 const tied = (text) => text.replace(/(\d) (?=[€$£%])/g, "$1\u00a0"); // a figure and its sign stay together
 const plural = (unit) => ({ semana: "semanas", día: "días" })[unit];
 
@@ -387,9 +389,88 @@ async function reportPage(state, body) {
   return data;
 }
 
+// Tests by zone
+
 async function testsPage(state, body) {
-  const data = await figures(state);
-  body.replaceChildren(...[top(state, data, () => testsPage(state, body)), card(h("h2", {}, "Pruebas por zonas"), h("p", {}, data.experiment || "No hay una prueba recomendada con este análisis."))].flat().filter(Boolean));
+  const [data, zones] = [await figures(state), await api("GET", `${base(state)}/zones`)];
+  const cash = (value) => money(value, data.currency);
+  const again = () => testsPage(state, body);
+  const link = (step, text) => h("a", { className: "button", href: `#/cliente/${state.form.client}/datos/${step}` }, text);
+  const parts = [top(state, null, again)];
+  if (data.experiment) parts.push(h("section", { className: "decision plain" }, h("p", { className: "small" }, "La prueba que más ayudaría"), h("p", { className: "lead" }, data.experiment)));
+  if (!zones.zones.length) {
+    parts.push(card(h("h2", {}, "Elegir zonas y fechas"), h("p", {}, "Una prueba consiste en cambiar un canal en unas zonas, dejarlo igual en otras y comparar las ventas. Para elegir bien las zonas hacen falta las ventas de la tienda por zona y día."),
+      h("p", { className: "soft" }, "Sube «Ventas por zona» y, si lo tienes, «Gasto por zona», en el paso Archivos. Después pulsa Revisar."), h("div", { className: "row" }, link("archivos", "Subir ventas por zona"), link("preguntas", "Ya hice una prueba y sé el resultado"))));
+    return body.replaceChildren(...parts.flat().filter(Boolean));
+  }
+  const names = Object.fromEntries(Object.entries(zones.names).filter(([name]) => zones.spend.includes(name)));
+  const all = Object.keys(names).length ? names : zones.names;
+  const ask = { channel: data.test in all ? data.test : Object.keys(all)[0], design: "apagar", excluded: [] };
+  const out = h("div", { className: "stack", "aria-live": "polite" });
+  const find = busy(async () => {
+    out.replaceChildren(h("p", { className: "soft" }, "Comparando cientos de grupos de zonas…"));
+    let found;
+    try { found = await api("POST", `${base(state)}/zones/propose`, { ...ask, run: runOf(state).id }); } catch (error) { return out.replaceChildren(notice("warn", "No se puede preparar esta prueba", h("p", {}, error.message))); }
+    let pick = found.best;
+    const draw = () => {
+      const test = found.tests[pick];
+      const other = test.design === "apagar" ? "Dejar igual" : "Subir un 50 %";
+      const error = test.relative_error === null ? null : Math.round(100 * test.relative_error);
+      out.replaceChildren(h("div", { className: "chips", role: "group", "aria-label": "Duración" }, found.tests.map((item, i) => h("button", { className: "chip light", "aria-pressed": String(i === pick), onclick: () => { pick = i; draw(); } }, `${item.weeks + 1} semanas${i === found.best ? " (recomendada)" : ""}`))),
+        test.useful === false ? notice("warn", "Esta prueba no mediría bien", h("p", {}, `Se equivocaría en torno a un ${error} % de lo que se cree que vende ${zones.names[test.channel]}. Es demasiado: con este canal o estas zonas, no compensa hacerla.`))
+          : test.useful ? notice("good", "Esta prueba mediría bien", h("p", {}, `Se equivocaría en torno a un ${error} % de lo que se cree que vende ${zones.names[test.channel]} en esas zonas.`)) : notice("", "No se sabe si mediría bien", h("p", {}, "Falta el gasto por zona de este canal para calcularlo.")),
+        h("div", { className: "tiles" }, tile("Empieza", day(test.start), "Un lunes sin campañas cerca"), tile("Acaba", day(test.end), "La primera semana no cuenta"), tile("Ventas en las zonas que cambian", percent(test.share), "Del total de la tienda")),
+        h("div", { className: "pair" }, h("div", {}, h("h3", {}, test.design === "apagar" ? `Apagar ${zones.names[test.channel]} aquí` : "Bajar a la mitad aquí"), h("p", { className: "soft" }, test.changed.map(placeName).join(", "))), h("div", {}, h("h3", {}, `${other} aquí`), h("p", { className: "soft" }, test.compared.map(placeName).join(", ")))),
+        h("p", { className: "soft small" }, test.notes.join(". ")), h("div", {}, h("button", { className: "main", onclick: busy(async () => { await api("POST", `${base(state)}/zones/tests`, { ...test, excluded: ask.excluded }); await again(); }) }, "Guardar esta prueba")));
+    };
+    draw();
+  });
+  if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, cash, again)));
+  parts.push(card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
+    h("div", { className: "fields" }, field("Canal", select(all, ask.channel, (value) => { ask.channel = value; })), field("Qué hacer", select({ apagar: "Apagarlo en unas zonas", subir_y_bajar: "Bajarlo en unas y subirlo en otras" }, ask.design, (value) => { ask.design = value; }))),
+    h("details", {}, h("summary", {}, "Dejar zonas fuera de la prueba"), h("p", { className: "soft small" }, "Marca las que no quieras tocar ni usar para comparar, como la zona donde más vendes."), h("div", { className: "chips" }, zones.zones.map((item) => {
+      const button = h("button", { type: "button", className: "chip light", "aria-pressed": "false", onclick: () => { const on = ask.excluded.includes(item.zone); ask.excluded = on ? ask.excluded.filter((zone) => zone !== item.zone) : [...ask.excluded, item.zone]; button.setAttribute("aria-pressed", String(!on)); } }, `${placeName(item.zone)} · ${percent(item.share)}`);
+      return button;
+    }))), h("div", {}, h("button", { className: "main", onclick: find }, "Buscar zonas y fechas")), out), donePart(state, zones, all, again));
+  body.replaceChildren(...parts.flat().filter(Boolean));
+}
+
+function keptTest(state, zones, test, cash, again) {
+  const path = `${base(state)}/zones/tests/${test.id}`;
+  const act = (method, end = "") => busy(async () => { await api(method, path + end); await again(); });
+  const { result } = test;
+  const name = zones.names[test.channel] ?? test.channel;
+  const early = zones.last < test.end;
+  const shown = () => {
+    const [mean, low, high] = result.roas;
+    const labels = result.weekly.map((item) => day(item.fecha));
+    const sure = result.change[2] < 0 || result.change[1] > 0;
+    return [notice(mean === null ? "warn" : sure ? "good" : "warn", mean === null ? "La prueba no mide nada: el gasto apenas cambió" : sure ? `Cada unidad gastada en ${name} trae entre ${one(low)} y ${one(high)} en ventas` : `No está claro que ${name} venda algo en esas zonas`,
+      h("p", {}, `En esas zonas se vendieron ${cash(result.sales)} y sin el cambio se habrían vendido unos ${cash(result.expected)}. La diferencia está entre ${cash(result.change[1])} y ${cash(result.change[2])}.`), result.notes.length ? list(result.notes) : null),
+    lines({ labels, real: result.weekly.map((item) => item.ventas), low: null, high: null, extra: result.weekly.map((item) => item.ventas_esperadas), mark: result.weekly.findIndex((item) => item.prueba), format: short, name: "Ventas de las zonas de la prueba y lo que habrían vendido sin ella",
+      tips: labels.map((text, i) => `${text}\nVentas: ${cash(result.weekly[i].ventas)}\nSin el cambio: ${cash(result.weekly[i].ventas_esperadas)}`) }),
+    h("p", { className: "soft small" }, "Línea continua: ventas reales. Línea de puntos: lo que se habría vendido sin el cambio. La raya vertical marca el inicio.")];
+  };
+  return card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, `${test.design === "apagar" ? "Apagar" : "Bajar y subir"} ${name}`), h("p", { className: "soft" }, `Del ${day(test.start)} al ${day(test.end)}`)), h("button", { onclick: act("DELETE") }, "Quitar")),
+    h("p", {}, h("span", { className: "soft" }, test.design === "apagar" ? "Apagado en: " : "A la mitad en: "), test.changed.map(placeName).join(", ")),
+    result ? shown() : early ? notice("", "Esperando los datos", h("p", {}, `Cambia tú las campañas esos días: la aplicación no las toca. Cuando acabe, sube los archivos nuevos y pulsa Revisar. Hoy los datos llegan hasta el ${day(zones.last)}.`)) : h("div", {}, h("button", { className: "main", onclick: act("POST", "/measure") }, "Ver qué midió")),
+    result && result.roas[0] !== null ? (test.used ? h("p", { className: "soft" }, "El próximo cálculo ya usará esta prueba. Falta revisar los datos y volver a calcular.") : h("div", { className: "row" }, h("button", { className: "main", onclick: act("POST", "/use") }, "Usarla en el próximo cálculo"), h("p", { className: "soft small" }, "Afina el dato de este canal más que cualquier otra cosa."))) : null);
+}
+
+// A test that was made without preparing it here
+function donePart(state, zones, names, again) {
+  const test = { channel: Object.keys(names)[0], design: "apagar", changed: [], start: "", end: "" };
+  const day_ = (key_, text) => field(text, h("input", { type: "date", max: zones.last, onchange: (e) => { test[key_] = e.target.value; } }));
+  return card(h("details", {}, h("summary", {}, "Ya hice una prueba por zonas y quiero medirla"), h("div", { className: "stack" },
+    h("div", { className: "fields" }, field("Canal", select(names, test.channel, (value) => { test.channel = value; })), day_("start", "Primer día"), day_("end", "Último día")),
+    h("p", { className: "soft small" }, "Marca las zonas donde apagaste o bajaste el canal."), h("div", { className: "chips" }, zones.zones.map((item) => {
+      const button = h("button", { type: "button", className: "chip light", "aria-pressed": "false", onclick: () => { const on = test.changed.includes(item.zone); test.changed = on ? test.changed.filter((zone) => zone !== item.zone) : [...test.changed, item.zone]; button.setAttribute("aria-pressed", String(!on)); } }, placeName(item.zone));
+      return button;
+    })), h("div", {}, h("button", { onclick: busy(async () => {
+      if (!test.changed.length || !test.start || !test.end) throw new Error("Elige las zonas y los dos días");
+      await api("POST", `${base(state)}/zones/tests`, test);
+      await again();
+    }) }, "Guardar y medir")))));
 }
 
 export const SCREENS = { resumen: summaryPage, ventas: salesPage, canales: channelPage, presupuesto: budgetPage, pruebas: testsPage, seguimiento: trackingPage, informe: reportPage };

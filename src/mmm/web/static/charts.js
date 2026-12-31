@@ -109,10 +109,10 @@ export function stack(groups, parts, format, name) {
 }
 
 // Real values as a line over the range that was expected.
-export function lines({ labels, axis = labels, real, low = null, high = null, tips, format, name, slot = null, mark = null, height = 240 }) {
+export function lines({ labels, axis = labels, real, low = null, high = null, extra = null, tips, format, name, slot = null, mark = null, height = 240 }) {
   return plot(name, (width) => {
     const [left, right, above, floor] = [58, width - 6, 10, height - 28];
-    const values = ticks(Math.max(...real, ...(high ?? [0])), 4);
+    const values = ticks(Math.max(...real, ...(high ?? [0]), ...(extra ?? [0])), 4);
     const y = (value) => floor - ((floor - above) * Math.max(value, 0)) / values.at(-1);
     const x = (i) => left + ((right - left) * i) / Math.max(labels.length - 1, 1);
     const path = (series) => series.map((value, i) => `${x(i)},${y(value)}`);
@@ -121,6 +121,7 @@ export function lines({ labels, axis = labels, real, low = null, high = null, ti
     return s("svg", { width, height, class: slot === null ? "" : `s${slot}` }, axisY(values, y, left, right, format),
       low ? s("polygon", { class: "band", points: [...path(high), ...path(low).reverse()].join(" ") }) : null,
       mark === null ? null : s("line", { class: "reference", x1: x(mark), x2: x(mark), y1: above, y2: floor }),
+      extra ? s("polyline", { class: "line unseen", points: path(extra).join(" ") }) : null,
       s("polyline", { class: "line", points: path(real).join(" ") }),
       labels.length < 16 ? real.map((value, i) => s("circle", { class: "point", cx: x(i), cy: y(value), r: 4 })) : null,
       labels.map((text, i) => [s("rect", { class: "hit", x: x(i) - step / 2, y: above, width: Math.max(step, 2), height: floor - above, tip: tips[i] }),
