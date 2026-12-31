@@ -15,7 +15,7 @@ from numpy.typing import NDArray
 
 from mmm.features.transforms import Array
 from mmm.models.base import LEVEL, BaseMMM, interval
-from mmm.optimization.budget import DEFAULT_RANGE, _best_split, usual_plan
+from mmm.optimization.budget import DEFAULT_RANGE, best_splits, usual_plan
 from mmm.optimization.profit import CONFIDENT, break_even, pooled
 
 TotalVerdict = Literal["gastar_menos", "gastar_mas", "mantener", "no concluyente", "bloqueado"]
@@ -149,11 +149,6 @@ def _plans(
             low[j] = high[j] = amounts[j]
         elif name in held:
             high[j] = amounts[j]
-    multiples, plans = [], []
-    for multiple in LEVELS:
-        budget = multiple * total
-        if low.sum() > budget * (1 + 1e-9) or high.sum() < budget * (1 - 1e-9):
-            continue
-        multiples.append(multiple)
-        plans.append(_best_split(models[0], budget, low, high))
-    return multiples, np.array(plans)
+    least, most = low.sum() * (1 - 1e-9), high.sum() * (1 + 1e-9)
+    multiples = [m for m in LEVELS if least <= m * total <= most]
+    return multiples, np.array(best_splits(models[0], [m * total for m in multiples], low, high))

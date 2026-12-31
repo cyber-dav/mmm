@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from mmm.evaluation.checks import weak_channels
 from mmm.features.transforms import hill
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
 from mmm.optimization.budget import unproven, usual_plan
@@ -31,6 +32,7 @@ SCENARIOS = (
     "unusual_channels",
     "s_curve",
 )
+WAYS = (False, True)
 SAMPLER = SamplerSettings(chains=2, cores=1, tune=1000)
 JOBS = [(s, n, shared) for n in SEEDS for s in SCENARIOS for shared in (False, True)]
 
@@ -68,18 +70,21 @@ def judge(folder: Path) -> pd.DataFrame:
     rows = []
     for seed in SEEDS:
         for scenario in SCENARIOS:
+            if not all((folder / name(scenario, seed, s) / "model.json").is_file() for s in WAYS):
+                continue
             shop = generate(scenario, seed)
             now, shared = (
                 PyMCMarketingMMM.load(folder / name(scenario, seed, s)) for s in (False, True)
             )
             usual = usual_plan(now)
+            held = {*unproven(shop.config), *weak_channels(now)}
             for margin in (0.3, 0.4, 0.5, 0.7):
                 for label, models in {
                     "now": [now],
                     "shared": [shared],
                     "both": [now, shared],
                 }.items():
-                    found = total_budget(models, margin, held=unproven(shop.config))
+                    found = total_budget(models, margin, held=held)
                     truth = [true_profit(shop, plan, margin) for _, plan in found.plans.iterrows()]
                     usual_truth = true_profit(shop, usual, margin)
                     gain, step = None, None
@@ -115,6 +120,8 @@ def judge_euro(folder: Path) -> pd.DataFrame:
     rows = []
     for seed in SEEDS:
         for scenario in SCENARIOS:
+            if not all((folder / name(scenario, seed, s) / "model.json").is_file() for s in WAYS):
+                continue
             shop = generate(scenario, seed)
             now, shared = (
                 PyMCMarketingMMM.load(folder / name(scenario, seed, s)) for s in (False, True)

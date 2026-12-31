@@ -4,7 +4,7 @@ Plans are judged by the sales per period they reach once kept for as long as the
 lasts. Sales, not profit, are maximised, and the total budget is taken as given.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -214,14 +214,21 @@ def _bounds(model: BaseMMM, reference: pd.Series, limits: dict[str, Limits]) -> 
 
 
 def _best_split(model: BaseMMM, budget: float, low: Array, high: Array) -> Array:
+    """Best split of one budget: see ``best_splits``."""
+    return best_splits(model, [budget], low, high)[0]
+
+
+def best_splits(model: BaseMMM, budgets: Sequence[float], low: Array, high: Array) -> list[Array]:
     """Share out the money above the minimums, exactly on a grid of ``STEPS`` parts.
 
     S-shaped curves have several local optima, so all the splits of the grid are
-    covered channel by channel instead of climbing from a starting point.
+    covered channel by channel instead of climbing from a starting point. The same pass
+    solves every budget below the largest one.
     """
-    free = budget - low.sum()
-    if free <= budget * 1e-9:
-        return low
+    largest = max(budgets)
+    free = largest - low.sum()
+    if free <= largest * 1e-9:
+        return [low for _ in budgets]
     step = free / STEPS
     extra = np.arange(STEPS + 1) * step
     room = high - low
@@ -236,14 +243,17 @@ def _best_split(model: BaseMMM, budget: float, low: Array, high: Array) -> Array
             totals[k:, k] = best[: STEPS + 1 - k] + sales[k, j]
         choices.append(totals.argmax(axis=1))
         best = totals.max(axis=1)
-    parts = np.zeros(len(low), dtype=int)
-    left = STEPS
-    for j in range(len(low) - 1, 0, -1):
-        parts[j] = choices[j - 1][left]
-        left -= parts[j]
-    parts[0] = left
-    plan = low + np.minimum(parts * step, room)
-    # Cutting to a maximum may leave less than a step per channel: give it where it fits.
-    for j in np.argsort(plan - high):
-        plan[j] += min(budget - plan.sum(), high[j] - plan[j])
-    return np.asarray(plan, dtype=float)
+    plans = []
+    for budget in budgets:
+        parts = np.zeros(len(low), dtype=int)
+        left = max(int((budget - low.sum()) / step + 1e-6), 0)
+        for j in range(len(low) - 1, 0, -1):
+            parts[j] = choices[j - 1][left]
+            left -= parts[j]
+        parts[0] = left
+        plan = low + np.minimum(parts * step, room)
+        # Cutting to a maximum may leave less than a step per channel: give it where it fits.
+        for j in np.argsort(plan - high):
+            plan[j] += min(budget - plan.sum(), high[j] - plan[j])
+        plans.append(np.asarray(plan, dtype=float))
+    return plans
