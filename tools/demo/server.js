@@ -82,7 +82,7 @@ const { fetch, location } = await (async () => {
     return `${String(Math.abs(rounded)).replace(/\B(?=(\d{3})+$)/g, ".").replace(/^/, rounded < 0 ? "-" : "")} €`;
   }
 
-  function compare(plan, usual, held = []) {
+  function compare(plan, usual, held = [], fixed = []) {
     const total = new Float64Array(count);
     const channels = curve.channels.map((name, j) => {
       const [after, before] = [sales(j, plan[j]), sales(j, usual[j])];
@@ -105,6 +105,7 @@ const { fetch, location } = await (async () => {
     const beyond = curve.channels.filter((_, j) => plan[j] > curve.highest[j]);
     if (beyond.length) reasons.push(`Gasto nunca visto en ${beyond.join(", ")}: el resultado es una suposición`);
     if (held.length) reasons.push(`${held.map((name) => NAMES[name]).join(", ")} no sube de lo habitual: el modelo suele darle ventas que habrían llegado igual. Hace falta un experimento para subirlo`);
+    if (fixed.length) reasons.push(`${fixed.map((name) => NAMES[name]).join(", ")} no se mueve: los datos no bastan para medirlo. Primero hay que probarlo`);
     const google = (values) => sum(values.filter((_, j) => curve.channels[j].startsWith("google")));
     if (google(plan) > google(usual) * 1.01) {
       reasons.push("El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de más. Compáralo con el cálculo propio de Google antes de mover dinero");
@@ -123,10 +124,16 @@ const { fetch, location } = await (async () => {
     if (budget <= 0) throw new Problem("El presupuesto debe ser mayor que cero");
     const usual = curve.usual.map((value) => value * budget / sum(curve.usual));
     const held = [];
+    const fixed = [];
     const low = [];
     const high = [];
     curve.channels.forEach((name, j) => {
       let [least, most] = (limits[name] ?? [null, null]).map(checked);
+      // Nor does a channel that the data cannot measure.
+      if (curve.weak.includes(name) && least === null && most === null) {
+        [least, most] = [usual[j], usual[j]];
+        fixed.push(name);
+      }
       // Brand search does not get more than usual without a test of it.
       if (name === "google_marca" && least === null && most === null) {
         most = usual[j];
@@ -149,7 +156,7 @@ const { fetch, location } = await (async () => {
       throw new Problem(`Con los máximos solo se pueden colocar ${Math.round(sum(high))} de ${Math.round(budget)} por periodo. Sin un máximo indicado, el tope es el mayor gasto visto en el histórico`);
     }
     const free = budget - sum(low);
-    if (free <= budget * 1e-9) return compare(low, usual, held);
+    if (free <= budget * 1e-9) return compare(low, usual, held, fixed);
     const STEPS = 400;
     const step = free / STEPS;
     const room = high.map((value, j) => value - low[j]);
@@ -180,7 +187,7 @@ const { fetch, location } = await (async () => {
     plan.map((value, j) => [value - high[j], j]).sort((a, b) => a[0] - b[0]).forEach(([, j]) => {
       plan[j] += Math.min(budget - sum(plan), high[j] - plan[j]);
     });
-    return compare(plan, usual, held);
+    return compare(plan, usual, held, fixed);
   }
 
   function whatIf({ plan }) {

@@ -18,9 +18,10 @@ from mmm.ingest.schema import DATE, SALES
 from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.advice import Advice, advice
-from mmm.optimization.experiments import ERROR
+from mmm.optimization.profit import break_even
 from mmm.reporting import charts
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
+from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
 
 TEMPLATE = Path(__file__).with_name("template.html")
@@ -65,7 +66,7 @@ def build_report(run: Run) -> str:
     checks = run.checks()
     budget = _current_budget(run)
     parts = {
-        "unit": _unit(config),
+        "unit": unit(config),
         "title": escape(f"Qué aporta la publicidad a {config.brand.name or config.client}"),
         "subtitle": escape(_subtitle(config, table)),
         "color": config.brand.color,
@@ -74,7 +75,7 @@ def build_report(run: Run) -> str:
         "advice": _advice(config, advice(run, model)),
         "summary": _summary(run, config, model, budget),
         **_contributions(config, model),
-        **_returns(model),
+        **_returns(config, model),
         "google": _google(run),
         "curves": _curves(config, model),
         "budget": _budget(config, budget),
@@ -113,10 +114,6 @@ def _logo(path: str | None) -> str:
     return f'<img alt="" src="data:{kind};base64,{data}">'
 
 
-def _unit(config: ClientConfig) -> str:
-    return "semana" if config.frequency == "weekly" else "día"
-
-
 def _status(checks: list[Check]) -> str:
     if not passes(checks):
         kind, title = "fallo", "No entregar al cliente: hay comprobaciones sin superar"
@@ -135,107 +132,25 @@ def _status(checks: list[Check]) -> str:
     return f'<div class="status {kind}"><strong>{title}</strong>{text}<ul>{reasons}</ul></div>'
 
 
-ACTIONS = {
-    "subir": "Subir",
-    "bajar": "Bajar",
-    "mantener": "Mantener",
-    "probar": "Probar antes de mover",
-}
-CERTAINTY = {
-    "clara": "Seguridad alta: lo respalda un experimento",
-    "probable": "Seguridad limitada: los datos apuntan ahí, pero puede fallar sin un experimento",
-    "dudosa": "Seguridad baja: los datos no bastan para decidir",
-    None: "No hay un cambio que compense",
-}
-
-
-PAYS = {
-    "gana": "gana dinero",
-    "pierde": "pierde dinero",
-    "dudoso": "no está claro si gana o pierde dinero",
-}
-DESIGNS = {
-    "apagar": "Apaga ese canal en la mitad de las zonas durante al menos cuatro semanas, déjalo "
-    "igual en la otra mitad y compara las ventas.",
-    "subir_y_bajar": "Durante al menos cuatro semanas, gasta la mitad en la mitad de las zonas y "
-    "un 50 % más en la otra mitad. El gasto total no cambia. Después compara las ventas.",
-}
-
-
 def _advice(config: ClientConfig, given: Advice) -> str:
     """What to do now, before any chart."""
-    out = "<h2>Qué hacer ahora</h2>"
+    first, rest = headline(config, given)
+    out = f"<h2>Qué hacer ahora</h2><p><strong>{first}</strong> {rest}</p>"
     if given.blockers:
-        return (
-            f"{out}<p><strong>No muevas el presupuesto con este análisis.</strong> Antes hay que "
-            "resolver las comprobaciones de arriba.</p>"
-        )
-    unit, moves = _unit(config), {"subir", "bajar"}
-    if any(c.action in moves for c in given.channels):
-        out += (
-            "<p>Gasta lo mismo en total, repartido de otra forma. Empieza por un cambio pequeño, "
-            "mantenlo cuatro semanas y sigue solo si las ventas responden.</p>"
-        )
-    else:
-        out += (
-            "<p><strong>Mantén el reparto actual.</strong> Con estos datos no hay un cambio que "
-            "venda más con suficiente seguridad.</p>"
-        )
-    if any(c.action in moves and c.certainty != "clara" for c in given.channels):
-        out += (
-            "<p><strong>Tómalo como una prueba, no como una certeza.</strong> En nuestros ensayos "
-            "con las tiendas inventadas más realistas, lo que de verdad traía "
-            f"un {_coin(config)} más quedó fuera del rango calculado en unos 4 "
-            "de cada 10 casos.</p>"
-        )
-    order = ["subir", "bajar", "probar", "mantener"]
-    for c in sorted(given.channels, key=lambda c: order.index(c.action)):
-        usual, step, target = (money(x, config.currency) for x in (c.usual, c.step, c.target))
-        text = f"Sigue en {usual} por {unit}."
-        if c.action in moves:
-            text = f"De {usual} a <strong>{step} por {unit}</strong>."
-            if target != step:
-                text += f" Si funciona, hasta {target}."
-        low, high = (number(x, 1) for x in c.next_euro)
+        return out
+    if care := caution(config, given):
+        out += f"<p><strong>Tómalo como una prueba, no como una certeza.</strong> {care}</p>"
+    order = ["bajar", "subir", "probar", "mantener"]
+    for c in sorted(given.channels, key=lambda c: (order.index(c.action), c.step == c.usual)):
+        says = phrases(config, c, given.break_even)
         out += (
             f'<div class="advice {c.action}"><h3>{escape(channel_name(c.channel))}</h3>'
-            f"<strong>{ACTIONS[c.action]}</strong><p>{text}</p>"
-            f'<p class="note">{CERTAINTY[c.certainty]}. Según el cálculo, '
-            f"un {_coin(config)} más traería entre "
-            f"{low} y {high} en ventas.{_pays(config, c.pays, given.break_even)}</p></div>"
+            f"<strong>{says.title}</strong><p>{says.how}</p>"
+            f'<p class="note">{says.certainty}. {says.why}</p></div>'
         )
-    if given.test:
-        name = escape(channel_name(given.test))
-        out += (
-            f"<p><strong>Qué afinaría más el resultado:</strong> una prueba con {name}. "
-            f"{DESIGNS[given.test_design or 'apagar']} Es donde más dinero depende de un dato "
-            f"poco seguro.{_narrowing(given.test_width)}</p>"
-        )
+    if test := experiment_words(given):
+        out += f"<p><strong>Qué afinaría más el resultado.</strong> {escape(test)}</p>"
     return out
-
-
-def _pays(config: ClientConfig, pays: str | None, needed: float | None) -> str:
-    """Whether the next euro earns money, if the margin of the client is known."""
-    if pays is None or needed is None:
-        return ""
-    return (
-        f" Con tu margen hacen falta {number(needed, 1)} para no perder, así que "
-        f"<strong>{PAYS[pays]}</strong>, según el modelo."
-    )
-
-
-def _narrowing(width: tuple[float, float] | None) -> str:
-    if width is None or width[1] >= width[0]:
-        return ""
-    return (
-        f" El rango de su siguiente euro sería alrededor de un "
-        f"{percent(1 - width[1] / width[0])} más estrecho, si la prueba mide con un error del "
-        f"{percent(ERROR)}."
-    )
-
-
-def _coin(config: ClientConfig) -> str:
-    return {"EUR": "euro", "USD": "dólar"}.get(config.currency, config.currency)
 
 
 def _summary(
@@ -317,7 +232,8 @@ def _contributions(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, s
     }
 
 
-def _returns(model: PyMCMarketingMMM) -> dict[str, str]:
+def _returns(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, str]:
+    needed = 1.0 if config.margin is None else break_even(config.margin)
     table = model.roas().to_dict("records")
     out, columns = {}, []
     for metric, key, title in (
@@ -331,9 +247,17 @@ def _returns(model: PyMCMarketingMMM) -> dict[str, str]:
             rows.append((channel_name(str(row["canal"])), value, low, high, words))
         columns.append([row[4] for row in rows])
         ordered = sorted(rows, key=lambda r: -r[1])
-        out[key] = charts.ranges(ordered, compact, title, 1.0, _colors(model))
+        out[key] = charts.ranges(ordered, compact, title, needed, _colors(model))
     names = [channel_name(str(row["canal"])) for row in table]
     header = ("Canal", "El siguiente euro", "De media (ROAS)")
+    out["reference"] = (
+        f"marca 1: por debajo, un {coin(config)} más de publicidad trae menos de un "
+        f"{coin(config)} en ventas. Para ganar dinero hace falta más, porque de cada venta hay "
+        "que pagar el producto y el envío"
+        if config.margin is None
+        else f"marca {number(needed, 1)}, lo que hace falta para no perder dinero con tu margen "
+        f"del {percent(config.margin)}: a la derecha se gana y a la izquierda se pierde"
+    )
     out["roas_table"] = _table(header, list(zip(names, *columns, strict=True)))
     return out
 
@@ -404,7 +328,7 @@ def _budget_sentence(config: ClientConfig, budget: dict[str, Any]) -> str:
     if budget["verdict"] == "recomendado":
         return (
             f"<strong>Repartir el mismo presupuesto de otra forma daría más ventas</strong>, según "
-            f"el modelo: entre {amounts} más por {_unit(config)}."
+            f"el modelo: entre {amounts} más por {unit(config)}."
         )
     if budget["verdict"] == "bloqueado":
         return "<strong>No se recomienda ningún reparto de presupuesto</strong> con este análisis."
@@ -412,7 +336,7 @@ def _budget_sentence(config: ClientConfig, budget: dict[str, Any]) -> str:
         return f"<strong>Este reparto vendería menos</strong>: el cambio sería de {amounts}."
     return (
         f"<strong>No concluyente: no está claro que otro reparto venda más.</strong> El cambio "
-        f"estaría entre {amounts} por {_unit(config)}."
+        f"estaría entre {amounts} por {unit(config)}."
     )
 
 
@@ -435,7 +359,7 @@ def _budget(config: ClientConfig, budget: dict[str, Any] | None) -> str:
     ]
     header = ("Canal", "Reparto habitual", "Reparto probado", "Cambio en ventas")
     note = (
-        f"Cantidades por {_unit(config)}. El reparto habitual es el de los últimos 13 periodos, "
+        f"Cantidades por {unit(config)}. El reparto habitual es el de los últimos 13 periodos, "
         "con el mismo total. Busca más ventas, no más beneficio."
     )
     return f'{out}<div class="scroll">{_table(header, rows)}</div><p class="note">{note}</p>'

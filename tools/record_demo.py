@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 from starlette.testclient import TestClient
 
+from mmm.evaluation.checks import weak_channels
 from mmm.runs import Run
 from mmm.synthetic import generate
 from mmm.web.app import create_app
@@ -162,6 +163,7 @@ def save(folder: Path) -> None:
             "channels": model.channels,
             "usual": usual.tolist(),
             "highest": model.training_spend().max().tolist(),
+            "weak": weak_channels(model),
             "scale": model._sales_scale(),
             "draws": base64.b64encode(curve.tobytes()).decode(),
         },

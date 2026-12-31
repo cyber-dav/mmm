@@ -129,12 +129,14 @@ def optimize(
     blockers: list[str] | None = None,
     level: float = LEVEL,
     held: Collection[str] = (),
+    fixed: Collection[str] = (),
 ) -> Comparison:
     """Find the split of a budget per period with the highest expected sales.
 
     Channels without limits may move between 50 % and 150 % of their usual share, and
     never above the highest spend seen in training, where the curve is unknown. Those in
     ``held`` never get more than usual, unless a limit says so: see ``unproven``.
+    Those in ``fixed`` keep their usual share, because their effect is not known.
 
     Returns:
         The best plan compared with splitting the same budget as usual.
@@ -142,7 +144,10 @@ def optimize(
     if budget <= 0:
         raise ValueError("El presupuesto debe ser mayor que cero")
     reference = usual_plan(model, budget)
-    low, high = _bounds(model, reference, {**_held(reference, held), **(limits or {})})
+    held = [name for name in held if name not in fixed]
+    default = _held(reference, held)
+    default |= {name: Limits(float(reference[name]), float(reference[name])) for name in fixed}
+    low, high = _bounds(model, reference, {**default, **(limits or {})})
     if low.sum() > budget * (1 + 1e-9):
         raise ValueError(f"Los mínimos suman {low.sum():.0f}, más que el presupuesto")
     if high.sum() < budget * (1 - 1e-9):
@@ -156,6 +161,11 @@ def optimize(
         result.reasons.append(
             f"{', '.join(channel_name(name) for name in held)} no sube de lo habitual: el modelo "
             "suele darle ventas que habrían llegado igual. Hace falta un experimento para subirlo"
+        )
+    if fixed:
+        result.reasons.append(
+            f"{', '.join(channel_name(name) for name in fixed)} no se mueve: los datos no bastan "
+            "para medirlo. Primero hay que probarlo"
         )
     return result
 

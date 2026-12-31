@@ -5,7 +5,13 @@ from pathlib import Path
 
 from mmm.config import ClientConfig
 from mmm.evaluation.backtest import backtest, backtest_check
-from mmm.evaluation.checks import Check, fit_check, plausibility_checks, sampling_checks
+from mmm.evaluation.checks import (
+    Check,
+    fit_check,
+    plausibility_checks,
+    sampling_checks,
+    weak_channels,
+)
 from mmm.evaluation.google import google_config, google_reading
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
 from mmm.ingest.build import Dataset
@@ -81,12 +87,14 @@ def optimize_run(
     model: PyMCMarketingMMM | None = None,
 ) -> Comparison:
     """Find the best split of a budget and add it to the run."""
+    model = model or run.model()
     result = optimize(
-        model or run.model(),
+        model,
         budget / periods,
         limits,
         run.blockers(),
         held=[name for name in unproven(run.config()) if name not in limits],
+        fixed=[name for name in weak_channels(model) if name not in limits],
     )
     result.reasons.extend(google_warning(run, result))
     run.write_json(

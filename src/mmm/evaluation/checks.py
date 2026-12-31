@@ -10,6 +10,7 @@ from mmm.config import ClientConfig
 from mmm.features.transforms import Array
 from mmm.ingest.schema import SALES
 from mmm.models.base import BaseMMM
+from mmm.models.pymc_marketing_model import BASELINE
 from mmm.reporting.formats import channel_name
 
 Status = Literal["ok", "aviso", "fallo"]
@@ -88,13 +89,21 @@ def covered(actual: Array, predicted: pd.DataFrame) -> float:
     return float(((low <= actual) & (actual <= high)).mean())
 
 
+def weak_channels(model: BaseMMM) -> list[str]:
+    """Channels that may sell so little that the data cannot tell how much."""
+    parts = model.contributions()
+    share = parts["minimo"] * parts["porcentaje"] / parts["media"]
+    weak = (parts["canal"] != BASELINE) & ~(share >= MIN_PROVEN)
+    return [str(name) for name in parts.loc[weak, "canal"]]
+
+
 def plausibility_checks(model: BaseMMM, config: ClientConfig) -> list[Check]:
     """Whether results make business sense."""
     limits = config.review
     found: list[Check] = []
     parts = model.contributions()
     shares = dict(zip(parts["canal"], parts["porcentaje"], strict=True))
-    lowest = dict(zip(parts["canal"], parts["minimo"] / parts["media"], strict=True))
+    weak = weak_channels(model)
     for row in model.roas().to_dict("records"):
         share = float(shares[row["canal"]])
         if share > limits.max_channel_share:
@@ -115,7 +124,7 @@ def plausibility_checks(model: BaseMMM, config: ClientConfig) -> list[Check]:
                     f"({limits.min_roas:g} a {limits.max_roas:g})",
                 )
             )
-        if share * lowest[row["canal"]] < MIN_PROVEN:
+        if row["canal"] in weak:
             found.append(
                 Check(
                     "weak_evidence",

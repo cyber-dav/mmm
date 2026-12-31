@@ -56,7 +56,7 @@ def ranges(
         colors: Colour slot of each label.
     """
     width, left, right, band, top = 720, 170, 150, 44, 10
-    ticks = nice_ticks(max(row[3] for row in rows))
+    ticks = nice_ticks(max(*(row[3] for row in rows), reference or 0.0))
     plot = width - left - right
     bottom = top + band * len(rows)
 

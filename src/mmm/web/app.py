@@ -3,7 +3,7 @@
 import datetime as dt
 import json
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -456,8 +456,16 @@ async def _index(_: Request) -> Response:
     return FileResponse(STATIC / "index.html")
 
 
-def create_app(root: Path) -> Starlette:
-    """Application over a folder with the data of every client."""
+def create_app(
+    root: Path, hosts: Sequence[str] = HOSTS, middleware: Sequence[Middleware] = ()
+) -> Starlette:
+    """Application over a folder with the data of every client.
+
+    Args:
+        root: Folder with the data.
+        hosts: Names under which it answers. By default, only this computer.
+        middleware: More layers, before the application's own ones.
+    """
     return Starlette(
         routes=[
             Route("/", _index),
@@ -465,7 +473,8 @@ def create_app(root: Path) -> Starlette:
             Mount("/static", StaticFiles(directory=STATIC)),
         ],
         middleware=[
-            Middleware(TrustedHostMiddleware, allowed_hosts=HOSTS),
+            Middleware(TrustedHostMiddleware, allowed_hosts=list(hosts)),
+            *middleware,
             Middleware(OwnPageOnly),
         ],
         exception_handlers={
