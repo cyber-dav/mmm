@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from mmm.config import ChannelConfig, ClientConfig, ControlConfig
+from mmm.config import BrandConfig, ChannelConfig, ClientConfig, ControlConfig, save_config
 from mmm.features.calendar import calendar_features
+from mmm.features.design import CALENDAR
 from mmm.features.transforms import Array, adstock, geometric_weights, hill, weibull_weights
 from mmm.ingest.schema import (
     CLICKS,
@@ -124,9 +125,13 @@ class SyntheticData:
     marginal_roas: dict[str, float] = field(default_factory=dict)
 
     def save(self, folder: Path) -> None:
-        """Write the table and the truth to a folder."""
-        folder.mkdir(parents=True, exist_ok=True)
-        self.table.to_csv(folder / "dataset.csv", index=False)
+        """Write the raw files of a client, its configuration and the truth to a folder."""
+        raw = folder / "raw" / self.config.client
+        raw.mkdir(parents=True, exist_ok=True)
+        # The tool adds the calendar itself, as it does for a real client.
+        columns = [column for column in self.table if column not in CALENDAR]
+        self.table[columns].to_csv(raw / self.config.sales_file, index=False)
+        save_config(self.config, folder / "config.yaml")
         self.contributions.to_csv(folder / "true_contributions.csv", index=False)
         truth = {
             "scenario": self.scenario,
@@ -210,11 +215,12 @@ def generate(scenario: str = "base", seed: int = 42) -> SyntheticData:
     table = pd.concat([table, calendar], axis=1)
     config = ClientConfig(
         client="sintetico",
+        brand=BrandConfig(name="una tienda inventada"),
         adstock_window=L_MAX,
         seed=seed,
         channels=[ChannelConfig(name=c.name, adstock=c.kind) for c in spec.channels],  # type: ignore[arg-type]
         organic=["organico"],
-        controls=[ControlConfig(name="promocion")],
+        controls=[ControlConfig(name="promocion", expected_sign="positive")],
     )
     return SyntheticData(
         scenario=scenario,

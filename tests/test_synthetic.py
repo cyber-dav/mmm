@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from mmm.config import load_config
 from mmm.ingest.validation import allows_recommendations, validate
 from mmm.synthetic import SCENARIOS, generate
 
@@ -59,7 +60,10 @@ def test_good_shop_has_no_warnings(seed: int) -> None:
 def test_save(tmp_path: Path) -> None:
     generate("short").save(tmp_path)
     assert {p.name for p in tmp_path.iterdir()} == {
-        "dataset.csv",
+        "raw",
+        "config.yaml",
         "true_contributions.csv",
         "truth.json",
     }
+    assert (tmp_path / "raw" / "sintetico" / "ventas.csv").is_file()
+    assert load_config(tmp_path / "config.yaml").client == "sintetico"

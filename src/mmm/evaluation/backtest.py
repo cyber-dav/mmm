@@ -55,13 +55,14 @@ def backtest(
 def backtest_check(result: pd.DataFrame, max_wmape: float) -> Check:
     """Judge the average error, on its own and against repeating last year."""
     error, simple = float(result["wmape"].mean()), float(result["wmape_repetir"].mean())
-    text = f"Error medio del {error:.1%} al predecir semanas que el modelo no había visto"
+    text = f"Error medio del {100 * error:.1f} % al predecir semanas que el modelo no había visto"
+    text = text.replace(".", ",")
     if error > max_wmape:
         return Check("backtest", "fallo", f"{text}, por encima del límite del {max_wmape:.0%}")
     if error > simple:
         return Check(
             "backtest",
             "aviso",
-            f"{text}. Repetir las ventas del año anterior falla menos: {simple:.1%}",
+            f"{text}. Repetir las ventas del año anterior falla menos: {100 * simple:.1f} %",
         )
     return Check("backtest", "ok", text)

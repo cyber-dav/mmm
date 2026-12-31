@@ -149,8 +149,8 @@ class PyMCMarketingMMM(BaseMMM):
         names = [str(v) for v in posterior.data_vars if str(v).startswith(prefixes)]
         chosen = posterior[[*names, "intercept_contribution", "y_sigma"]]
         return {
-            "rhat": float(az.rhat(chosen).max().to_array().max()),
-            "ess": float(az.ess(chosen).min().to_array().min()),
+            "rhat": float(az.rhat(chosen).max().to_dataarray().max()),
+            "ess": float(az.ess(chosen).min().to_dataarray().min()),
             "divergences": float(self.idata["sample_stats"]["diverging"].sum()),
         }
 

@@ -35,6 +35,11 @@ class Issue:
     code: str
     message: str
 
+    @property
+    def blocks_recommendations(self) -> bool:
+        """Whether it forbids budget recommendations with high confidence."""
+        return self.level == "error" or self.code in BLOCKS_RECOMMENDATIONS
+
     def to_dict(self) -> dict[str, str]:
         """Return the finding as a plain dictionary."""
         return asdict(self)
@@ -42,7 +47,7 @@ class Issue:
 
 def allows_recommendations(issues: list[Issue]) -> bool:
     """Whether the data supports budget recommendations with high confidence."""
-    return not any(i.level == "error" or i.code in BLOCKS_RECOMMENDATIONS for i in issues)
+    return not any(issue.blocks_recommendations for issue in issues)
 
 
 def validate(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:

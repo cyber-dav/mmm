@@ -28,3 +28,6 @@
 | 2026-12-30 | Cambio de moneda por fecha, con un archivo del cliente | El cambio varía mucho en dos años |
 | 2026-12-31 | Seguir pese al examen suspendido, dando siempre rangos y sin recomendar cuando no haya conclusión (aprobado por Gema) | Los rangos y el ROAS marginal son fiables en las pruebas; el ROAS medio, no |
 | 2026-12-31 | Recomendar un reparto solo si todo el rango del 90 % de la mejora es positivo | En 18 tiendas sintéticas, las seis recomendaciones que habrían empeorado quedaron como «no concluyente» |
+| 2026-12-31 | Una comprobación sin hacer cuenta como fallo: el informe se marca como «No entregar al cliente» y el reparto se bloquea | Evita entregar un análisis a medias |
+| 2026-12-31 | El informe usa una plantilla propia, sin dependencias nuevas | Un solo archivo que se abre sin conexión |
+| 2026-12-31 | El informe avisa de que superar las comprobaciones no demuestra que el reparto sea exacto | En el recorrido completo, el rango de Meta no contenía el valor real y ninguna comprobación lo detectó |

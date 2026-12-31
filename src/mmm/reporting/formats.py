@@ -1,0 +1,53 @@
+"""Numbers and names as a Spanish reader expects them."""
+
+NAMES = {
+    "meta_ads": "Meta",
+    "google_ads": "Google",
+    "youtube": "YouTube",
+    "tiktok": "TikTok",
+    "amazon_dsp": "Amazon DSP",
+    "black_friday": "Black Friday",
+    "promocion": "Promoción",
+    "organico_visitas": "Visitas orgánicas",
+    "base": "Sin publicidad de pago",
+}
+SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£"}
+
+
+def channel_name(name: str) -> str:
+    """Readable name of a channel or variable."""
+    return NAMES.get(name, name.replace("_", " ").capitalize())
+
+
+def number(value: float, decimals: int = 0) -> str:
+    """Number with a dot for thousands and a comma for decimals."""
+    text = f"{value:,.{decimals}f}"
+    if float(text.replace(",", "")) == 0:
+        text = text.lstrip("-")
+    return text.translate(str.maketrans(",.", ".,"))
+
+
+def compact(value: float) -> str:
+    """Short number for axes: 1500 becomes 1,5 mil."""
+    for size, unit in ((1e6, " M"), (1e3, " mil")):
+        if abs(value) >= size:
+            digits = 0 if abs(value / size) >= 100 or float(value / size).is_integer() else 1
+            return number(value / size, digits) + unit
+    return number(value, 0 if float(value).is_integer() else 1)
+
+
+def money(value: float, currency: str) -> str:
+    """Amount rounded to three figures, since the estimates are not more precise."""
+    digits = len(str(int(abs(value))))
+    rounded = round(value, min(3 - digits, 0))
+    return f"{number(rounded)} {SYMBOLS.get(currency, currency)}"
+
+
+def percent(value: float, decimals: int = 0) -> str:
+    """Share as a percentage."""
+    return f"{number(100 * value, decimals)} %"
+
+
+def between(low: str, high: str) -> str:
+    """Range in words."""
+    return low if low == high else f"entre {low} y {high}"

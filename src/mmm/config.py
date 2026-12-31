@@ -94,6 +94,14 @@ class ReviewConfig(StrictModel):
     max_wmape: float = Field(default=0.15, gt=0)
 
 
+class BrandConfig(StrictModel):
+    """Look of the client report."""
+
+    name: str = ""
+    color: str = Field(default="#257de0", pattern=r"^#[0-9a-fA-F]{6}$")
+    logo: str | None = None
+
+
 class ClientConfig(StrictModel):
     """Everything that changes from one client to another."""
 
@@ -114,6 +122,7 @@ class ClientConfig(StrictModel):
     sources: list[SourceConfig] = []
     experiments: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()
+    brand: BrandConfig = BrandConfig()
 
     @model_validator(mode="after")
     def _consistent_names(self) -> Self:
@@ -147,5 +156,21 @@ class ClientConfig(StrictModel):
 
 
 def load_config(path: Path) -> ClientConfig:
-    """Read and validate a client configuration file."""
-    return ClientConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    """Read and validate a client configuration file.
+
+    A relative logo path is taken from the folder of the file.
+    """
+    config = ClientConfig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    if config.brand.logo is None:
+        return config
+    logo = (path.parent / config.brand.logo).resolve()
+    if not logo.is_file():
+        raise ValueError(f"No encuentro el logo {logo}")
+    brand = config.brand.model_copy(update={"logo": str(logo)})
+    return config.model_copy(update={"brand": brand})
+
+
+def save_config(config: ClientConfig, path: Path) -> None:
+    """Write a configuration that ``load_config`` reads back."""
+    text = yaml.safe_dump(config.model_dump(), allow_unicode=True, sort_keys=False)
+    path.write_text(text, encoding="utf-8")

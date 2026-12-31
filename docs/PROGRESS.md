@@ -198,3 +198,32 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Pruebas:** 147 de 148 pasan. La que falla es la del examen de la fase 4, que no se ha repetido porque el cálculo del modelo no ha cambiado. `ruff` y `mypy` sin errores.
 
 **Estado:** cerrada.
+
+## Fase 6: informe y comandos (2026-12-31)
+
+**Plan:** guardar cada análisis, añadir los comandos que faltaban, crear el informe para el cliente y ejecutar todo el recorrido con una tienda sintética.
+
+**Hecho**
+- `src/mmm/runs.py`: cada análisis se guarda con su configuración, sus datos, su huella, la versión del código y el modelo calculado.
+- Comandos `fit`, `backtest`, `optimize`, `what-if` y `report`. `backtest` incluye el análisis de sensibilidad.
+- `src/mmm/reporting/`: informe en un solo archivo HTML, con apartado técnico separado y nombre, color y logo configurables. Revisado en pantalla de ordenador y de móvil.
+
+**Recorrido completo** con la tienda favorable, semilla 42 y cálculo normal, no rápido: unos 10 minutos con 4 núcleos. Todas las comprobaciones automáticas salen correctas, y aun así el resultado no es exacto:
+
+| Canal | ROAS real | ROAS estimado | Siguiente euro real | Siguiente euro estimado |
+|---|---|---|---|---|
+| Meta | 3,1 | 1,5 a 5,2 | 1,8 | **2,3 a 3,4, no lo contiene** |
+| Google | 3,0 | 1,7 a 8,0 | 1,5 | 1,5 a 2,3 |
+| YouTube | 2,6 | 0,4 a 6,5 | 1,5 | 0,2 a 2,4 |
+| TikTok | 1,1 | 0,4 a 6,3 | 0,7 | 0,2 a 2,1 |
+
+- El rendimiento del siguiente euro en Meta sale un 55 % por encima del real. Es el segundo fallo de rango entre 73 canales comprobados: 69 de la fase 4 y estos cuatro.
+- Meta es de verdad el mejor canal, así que la conclusión acierta, pero con más seguridad de la debida.
+- El reparto recomendado vendería más de verdad: 656 € por semana. Está dentro del rango, de 442 a 5.820 €, pero la mejora media prevista era de 3.248 €, unas cinco veces la real.
+- **Superar las comprobaciones no demuestra que el reparto entre canales sea correcto.** El informe lo dice en su primer recuadro. Solo un experimento puede detectar un error así con un cliente real.
+
+**Pruebas:** 166 de 167 pasan. Falla la del examen de la fase 4: Google sale un 34 % por encima en ROAS y en la curva. `ruff` y `mypy` sin errores. Cobertura en `features` y `models`: 88 % o más en cada archivo con las pruebas rápidas.
+
+**Limitado:** el recorrido completo se ha hecho con una sola tienda semanal. No se ha calculado el modelo con ningún cliente real, porque faltan sus ventas diarias.
+
+**Estado:** cerrada.

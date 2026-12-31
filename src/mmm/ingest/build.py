@@ -36,6 +36,7 @@ class Dataset:
         self.table.to_csv(folder / "dataset.csv", index=False)
         metadata = {
             "data_hash": self.data_hash,
+            "table_hash": hashlib.sha256((folder / "dataset.csv").read_bytes()).hexdigest(),
             "rows": len(self.table),
             "allows_recommendations": allows_recommendations(self.issues),
             "issues": [issue.to_dict() for issue in self.issues],
@@ -43,6 +44,19 @@ class Dataset:
         (folder / "metadata.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+
+def load_dataset(folder: Path) -> Dataset:
+    """Read a dataset written by ``Dataset.save``, checking that nobody edited it."""
+    table_path, metadata_path = folder / "dataset.csv", folder / "metadata.json"
+    if not table_path.is_file() or not metadata_path.is_file():
+        raise DataError(f"No hay datos preparados en {folder}. Ejecuta antes «mmm ingest»")
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    if metadata.get("table_hash") != hashlib.sha256(table_path.read_bytes()).hexdigest():
+        raise DataError(f"{table_path} ha cambiado desde que se preparó. Repite «mmm ingest»")
+    table = pd.read_csv(table_path, parse_dates=[DATE])
+    issues = [Issue(**issue) for issue in metadata["issues"]]
+    return Dataset(table, issues, metadata["data_hash"])
 
 
 def client_file(raw_dir: Path, client: str, name: str) -> Path:

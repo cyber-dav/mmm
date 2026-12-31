@@ -88,6 +88,13 @@ Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con e
 - Sin límites indicados, cada canal puede moverse entre el 50 % y el 150 % de lo habitual, y nunca por encima del mayor gasto visto. Es criterio propio.
 - **Veredicto:** «recomendado» solo si todo el rango del 90 % de la mejora está por encima de cero; «no concluyente» si incluye el cero; «bloqueado» si hay un motivo previo, como poco histórico.
 
+### Del cálculo al informe
+
+- Cada análisis guarda la configuración, los datos, su huella (SHA-256), la versión del código y el modelo calculado. El resto de comandos trabaja sobre esa copia: cambiar después los datos o la configuración no altera un análisis hecho.
+- **Una comprobación sin hacer cuenta como fallo.** Sin `mmm backtest`, o con `--quick`, el informe se marca como «No entregar al cliente» y el reparto queda bloqueado.
+- El informe vuelve a revisar las comprobaciones al crearse. Si un reparto se calculó antes de un fallo, deja de mostrarse como recomendación.
+- Un canal solo se declara mejor que otro si lo es en el 90 % de las simulaciones. El valor central nunca aparece sin su rango.
+
 ### Limitaciones conocidas
 
 - Si el gasto sube cuando ya se iba a vender más, el modelo se lo atribuye al canal.

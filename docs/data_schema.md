@@ -53,6 +53,10 @@ Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anter
 
 Se aceptan `1.234,56` y `1,234.56`. Si no se puede distinguir (`1.234` puede ser mil doscientos treinta y cuatro o uno coma dos), la herramienta se detiene y pide que se indique, en lugar de adivinar. Lo mismo con `03/04/2024`.
 
+## Aspecto del informe
+
+En la configuración, `brand` indica el nombre que verá el cliente, el color principal y un logo opcional (PNG, JPG o SVG). La ruta del logo parte de la carpeta de la configuración. El informe lo lleva dentro, así que se puede enviar un solo archivo.
+
 ## Revisiones automáticas
 
 **Errores, que impiden seguir:** columnas que faltan, fechas repetidas o con huecos, semanas que no empiezan en lunes, valores vacíos y valores negativos.

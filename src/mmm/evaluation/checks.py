@@ -36,6 +36,10 @@ def passes(checks: Iterable[Check]) -> bool:
     return all(check.status != "fallo" for check in checks)
 
 
+def _comma(value: float, decimals: int) -> str:
+    return f"{value:.{decimals}f}".replace(".", ",")
+
+
 def sampling_checks(model: BaseMMM) -> list[Check]:
     """Whether the calculation itself finished well."""
     quality = model.sampling_quality()
@@ -44,8 +48,8 @@ def sampling_checks(model: BaseMMM) -> list[Check]:
         Check(
             "rhat",
             "ok" if rhat < MAX_RHAT else "fallo",
-            f"R-hat máximo {rhat:.3f}; debe ser menor que {MAX_RHAT}. Mide si varios cálculos "
-            "independientes llegan al mismo resultado",
+            f"R-hat máximo {_comma(rhat, 3)}; debe ser menor que {_comma(MAX_RHAT, 2)}. "
+            "Mide si varios cálculos independientes llegan al mismo resultado",
         ),
         Check(
             "ess",
@@ -56,7 +60,7 @@ def sampling_checks(model: BaseMMM) -> list[Check]:
         Check(
             "divergences",
             "ok" if divergences == 0 else "fallo",
-            f"{divergences} divergencias; debe haber 0. Son zonas que el cálculo no pudo explorar",
+            f"Divergencias: {divergences}; debe haber 0. Son zonas que el cálculo no pudo explorar",
         ),
     ]
 
@@ -100,7 +104,7 @@ def plausibility_checks(model: BaseMMM, config: ClientConfig) -> list[Check]:
                 Check(
                     "roas_range",
                     "aviso",
-                    f"El ROAS de {row['canal']} es {row['roas']:.1f}, fuera de lo habitual "
+                    f"El ROAS de {row['canal']} es {_comma(row['roas'], 1)}, fuera de lo habitual "
                     f"({limits.min_roas:g} a {limits.max_roas:g})",
                 )
             )
