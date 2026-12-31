@@ -129,6 +129,10 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - En 1.944 casos inventados, el rango contuvo la verdad en el 88 %; promete el 90 %.
 - El resultado pasa al modelo como un experimento más. Si la prueba sale plana o al revés de lo esperado, el motor no admite ese signo: se le da el cambio mínimo con su error, que equivale a decir que el canal vende poco.
 
+### Comparación entre zonas
+
+Si hay ventas y gasto por zona, `evaluation/zone_panel.py` compara cada semana las zonas donde un canal gastó más de lo habitual con las que gastaron menos, y así estima el siguiente euro. No entra en el modelo. Si no confirma un «gana dinero», este pasa a «dudoso»; si dice que un canal dudoso pierde, se da por perdido. No se enseña como ROAS: si la plataforma reparte sola el gasto entre zonas, sale demasiado alto.
+
 ### Clientes nuevos y beneficio
 
 - `evaluation/customers.py` explica las ventas a clientes nuevos con lo que cada canal vendió cada semana según el cálculo general, además de temporada, fechas y promociones. Así estima qué parte de lo que vende cada canal viene de clientes nuevos. Parte de que todos traen tantos como la tienda. Hereda los errores del cálculo general, y por eso no da cifras fiables de Google de marca.

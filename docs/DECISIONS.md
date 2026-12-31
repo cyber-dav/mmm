@@ -60,3 +60,8 @@
 | 2026-12-31 | El consejo sobre el gasto total mueve como mucho un 20 % de una vez, y subirlo se presenta siempre como prueba | «Gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11. Solo cuenta la primera compra |
 | 2026-12-31 | Las pantallas se dividen en Preparar, Decidir y Entender, y cada cifra abre una ficha con qué significa, qué hacer y de dónde sale | Lo pedía Gema: que cualquiera entienda los datos. La estructura se puede cambiar |
 | 2026-12-31 | Las ventas por zona solo pueden volver un consejo más prudente, nunca mejorarlo | En tiendas inventadas evitan 5 de 7 «gana dinero» falsos y añaden 16 «pierde dinero» correctos. A cambio se pierden los 9 «gana» correctos |
+| 2026-12-31 | Recomendar un presupuesto total solo si gana más que el actual con un 90 % de probabilidad, y calcular de las dos formas si no se sabe si el presupuesto sigue a las ventas (pedido por Gema con «Hazlo todo»; los límites son criterio propio) | «Gasta menos» acierta 54 de 56. [Prueba](research/total_budget_and_zones.md) |
+| 2026-12-31 | El error de una prueba por zonas sale del histórico del cliente, no de un 20 % supuesto | En tiendas inventadas de unos 1.000 pedidos semanales está más cerca del 60 % |
+| 2026-12-31 | Los clientes nuevos se leen repartiendo lo que ya vendió cada canal, no con un segundo cálculo | El segundo cálculo nunca aclaraba nada en 12 tiendas |
+| 2026-12-31 | La comparación entre zonas no entra en el modelo: solo sirve para ser más prudente con el siguiente euro | Dentro del modelo no estrechaba el ROAS. Fuera, evita 5 de 7 «gana dinero» falsos |
+| 2026-12-31 | El bache alrededor de las promociones queda apagado | Lo veía en 4 de 9 tiendas que no lo tenían, y no mejora el ROAS |

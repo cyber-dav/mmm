@@ -1,5 +1,7 @@
 # Qué estrecha los rangos de ROAS sin perder el valor real (2026-12-31)
 
+> **Corrección, 2026-12-31:** aquí se supone que una prueba mide con un 20 % de error. Al simularlas, en Meta sale un 36 % con unos 2.500 pedidos semanales y un 57 % con 1.000. El rango se estrecha menos: con un 20 % de error queda en el 36 % de su ancho, y con un 50 %, en el 64 %. [Detalle](total_budget_and_zones.md).
+
 **Pregunta:** ¿cómo se consigue un rango de ROAS estrecho que siga conteniendo el valor real?
 
 **Tiendas:** 21 inventadas, siete tipos y tres semillas nuevas (501 a 503). Las ideas se eligieron antes con otras ocho (401 y 402). La verdad se conoce. Cálculo con `roas_by_channel` y 2 cadenas de 1.000 muestras, sin divergencias. Código en `notebooks/narrow_ranges_trial.py`, resultados en `data/narrow_ranges/`.

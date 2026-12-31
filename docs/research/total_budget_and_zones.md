@@ -11,7 +11,7 @@ Prueba del 31 de diciembre de 2026 con tiendas inventadas, en las que se sabe la
 | Elegir y medir una prueba por zonas | El rango contiene la verdad en el 88 % de 1.944 casos; promete el 90 % | Activo |
 | Clientes nuevos | Cuando dice «trae más clientes nuevos», acierta 21 de 21; en 66 de 87 casos no se atreve | Activo si hay datos |
 | Comparar zonas para medir canales | No estrecha el ROAS. Evita consejos equivocados | Solo para ser más prudente |
-| Efecto de las promociones antes y después | PROMO_RESUMEN | PROMO_ESTADO |
+| Efecto de las promociones antes y después | Ve baches donde no los hay en 4 de 9 tiendas, y falla con Black Friday | Apagado |
 
 ## Presupuesto total
 
@@ -79,4 +79,22 @@ Código: `notebooks/zone_panel_trial.py` y `notebooks/zone_advice_trial.py`. Dat
 
 ## Promociones antes y después
 
-PROMO_TEXTO
+Tiendas en las que cada promoción quita ventas a la semana anterior (15 % de lo que añade) y a las dos siguientes (20 y 10 %), y las mismas tiendas sin ese bache. Se comparan tres formas: sin medirlo, midiéndolo en las promociones y midiéndolo también en Black Friday.
+
+**Primera versión** (semillas 601 a 603): encontraba el bache, pero lo exageraba. En varias tiendas la promoción parecía no aportar nada. Se corrigió partiendo de que esas semanas pierden poco salvo que los datos insistan, y se repitió con tiendas nuevas.
+
+**Versión corregida** (semillas 621 a 623, 9 tiendas con bache y las mismas 9 sin él):
+
+| Forma de medir | Error medio del efecto neto, con bache | Sin bache | Verdad dentro del rango, con bache |
+|---|---|---|---|
+| Sin medirlo | 93 % | 13 % | No da rango |
+| Solo promociones | 60 % | 30 % | 6 de 9 |
+| Promociones y Black Friday | 57 % | 31 % | 8 de 9 |
+
+- **Da falsas alarmas:** en 4 de las 9 tiendas sin bache decía que lo había con más del 90 % de probabilidad.
+- **Black Friday no se puede medir así:** solo hay dos o tres en el histórico y coincide con el arranque de Navidad. El rango contiene la verdad en 3 de 9.
+- El ROAS de los canales y la predicción quedan igual. El problema afecta a juzgar la promoción, no a los anuncios.
+
+Queda apagado (`dips` en la configuración). Mientras tanto, el efecto de una promoción cuenta solo lo que vende mientras dura, y puede parecer mejor de lo que es.
+
+Código: `notebooks/promotions_trial.py`. Datos: `data/promotion_dips/`.
