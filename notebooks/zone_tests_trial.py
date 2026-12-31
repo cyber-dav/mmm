@@ -30,9 +30,10 @@ def one(job: tuple[str, int, float, str, str]) -> list[dict[str, object]]:
     plain = generate_zones(scenario, seed, size)
     first = pd.Timestamp(plain.weekly[DATE].min()) + pd.Timedelta(weeks=TEST_WEEK)
     past = plain.daily[plain.daily[DATE] < first]
+    expected = plain.roas if design == "apagar" else plain.marginal_roas
     rows = []
     for test in propose_tests(
-        past, channel, design, excluded=["zona_00"], expected_roas=plain.roas[channel]
+        past, channel, design, excluded=["zona_00"], expected_roas=expected[channel]
     ):
         length = test.weeks + SETTLE
         low, high = (0.0, 1.0) if design == "apagar" else (0.5, 1.5)

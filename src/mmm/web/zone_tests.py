@@ -96,7 +96,7 @@ class ZoneTests:
             country=config.country,
             commercial=config.commercial_dates,
             excluded=[str(name) for name in body.get("excluded", [])],
-            expected_roas=self._roas(client, str(body.get("run")), channel),
+            expected_roas=self._roas(client, str(body.get("run")), channel, _design(body)),
         )
         best = best_test(tests)
         return {
@@ -186,16 +186,21 @@ class ZoneTests:
             raise FormError("Faltan las ventas por zona. Súbelas en Datos y pulsa Revisar")
         return zones
 
-    def _roas(self, client: str, run: str, channel: str) -> float | None:
-        """Average ROAS of the channel in an analysis, if its figures are worked out."""
+    def _roas(self, client: str, run: str, channel: str, design: Design) -> float | None:
+        """What the channel sells per euro in an analysis, if its figures are worked out.
+
+        Switching it off loses what an average euro sells; raising and lowering it only
+        moves the last ones.
+        """
         found = {
             path.parent.name: path for path in (self.space.runs / client).glob("*/results.json")
         }
         if run not in found:
             return None
         data = json.loads(found[run].read_text(encoding="utf-8"))
+        key = "roas" if design == "apagar" else "next"
         return next(
-            (float(c["roas"]["mid"]) for c in data["channels"] if c["channel"] == channel), None
+            (float(c[key]["mid"]) for c in data["channels"] if c["channel"] == channel), None
         )
 
     def _tests(self, client: str) -> list[KeptTest]:

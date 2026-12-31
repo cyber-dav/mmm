@@ -106,24 +106,33 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - Google de marca no puede subir de lo habitual sin un experimento de ese canal.
 - **Margen:** con `margin`, el siguiente euro compensa si vende más de 1/margen. Se dice «gana» o «pierde» solo con un 90 % de probabilidad.
 - **Consejo por canal:** bajar solo si casi seguro que pierde dinero, o si el reparto lo aconseja con claridad. Subir es siempre una prueba de cuatro semanas, salvo con un experimento. Cada paso mueve como mucho un 20 %. Un canal que no se puede medir nunca sube.
-- **Presupuesto total:** se comparan cantidades entre la mitad y vez y media de lo habitual, cada una con su mejor reparto, por lo que se gana después de pagar producto y anuncios. Solo cuenta la primera compra. En 84 casos inventados, «gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11 con un solo cálculo.
-- **Dos cálculos (`demand_unsure`):** si no se sabe si el presupuesto sube con las ventas, se calcula de las dos formas y solo se aconseja lo que sale en ambas.
 - **Experimento recomendado:** se simula cada prueba con cada resultado posible y se elige la que más estrecha el rango del siguiente euro, multiplicado por el gasto del canal. Supone un error de medida del 20 % de lo que vende el canal.
 
 - **Demanda compartida (`shared_demand`):** en clientes cuyo presupuesto sube con las ventas, la media de lo alto que está el gasto de cada canal entra como un factor más. Necesita tres canales. Si no, el modelo daría a los anuncios ventas que vienen de esa demanda.
 
+### Presupuesto total
+
+- Con `margin`, se comparan presupuestos desde la mitad hasta una vez y media el habitual. En cada uno se busca el mejor reparto, para comparar la cantidad y no el reparto (`optimization/total.py`).
+- Se maximiza el beneficio: margen por las ventas que causa la publicidad, menos el gasto. **Solo cuenta la primera compra:** una tienda cuyos clientes repiten puede permitirse gastar más.
+- Un presupuesto se recomienda si gana más que el actual con un 90 % de probabilidad. Los canales que no se pueden medir, y Google de marca sin experimento, no suben. En 84 casos inventados, «gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11 con un solo cálculo.
+- **Dos formas de calcular (`demand_unsure`):** si nadie sabe si el presupuesto sigue a las ventas, se calcula con y sin `shared_demand`. «Gana», «pierde» y el presupuesto total solo se afirman si las dos coinciden.
+
 ### Pruebas por zonas
 
-- Se eligen zonas que juntas se mueven como el resto. Durante la prueba, el resto dice cuánto habrían vendido las zonas cambiadas.
-- El error se mide repitiendo la misma comparación en fechas del pasado sin prueba, donde la respuesta correcta es cero. Si es demasiado grande, se avisa de que la prueba no serviría.
+`optimization/zone_tests.py` elige las zonas y las fechas y mide el resultado.
+
+- Las zonas que cambian se comparan con las demás. En las ocho semanas anteriores ambos grupos guardan una proporción; durante la prueba, las demás dicen cuánto habrían vendido las que cambian.
+- **El error sale del pasado del cliente:** se repite la misma comparación en fechas en las que no se probó nada, donde la respuesta correcta es cero. El grupo se elige con la mitad antigua del histórico y su error se mide con la reciente, porque el mejor de muchos siempre parece mejor de lo que es.
+- La primera semana no cuenta, porque todavía llegan ventas de los anuncios anteriores. Las fechas evitan Black Friday, Navidad y las fechas comerciales del cliente.
+- Un error por encima del 35 % de lo que vende el canal se marca como prueba poco útil. Es criterio propio.
 - En 876 casos inventados, el rango contuvo la verdad en el 89 %; promete el 90 %.
-- El resultado puede entrar en el siguiente cálculo como un experimento más.
+- El resultado pasa al modelo como un experimento más. Si la prueba sale plana o al revés de lo esperado, el motor no admite ese signo: se le da el cambio mínimo con su error, que equivale a decir que el canal vende poco.
 
 ### Clientes nuevos y beneficio
 
-- Con un año de ventas a clientes nuevos, un segundo cálculo estima qué parte de lo que vende cada canal viene de ellos. Parte de que todos traen tantos como la tienda, y solo los datos pueden decir otra cosa.
+- `evaluation/customers.py` explica las ventas a clientes nuevos con lo que cada canal vendió cada semana según el cálculo general, además de temporada, fechas y promociones. Así estima qué parte de lo que vende cada canal viene de clientes nuevos. Parte de que todos traen tantos como la tienda. Hereda los errores del cálculo general, y por eso no da cifras fiables de Google de marca.
+- `optimization/margins.py` calcula el margen con los costes de la tienda, sin envíos ni comisiones, y el beneficio de cada canal con el margen de cada semana.
 - En 21 tiendas inventadas acertó las 21 veces que dijo «más clientes nuevos», pero en 66 de 87 canales no lo aclara.
-- El margen que sale de los costes no incluye envíos ni comisiones de pago.
 
 ### Seguimiento de un plan
 

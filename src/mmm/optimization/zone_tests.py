@@ -51,7 +51,7 @@ class ZoneTest:
         weeks: Weeks that count, after the first ``SETTLE``.
         share: Part of the shop's sales in the zones of the test.
         error: Measuring error of the total sales during the weeks that count.
-        relative_error: The same, as a share of what the channel is expected to sell there.
+        relative_error: The same, as a share of the change in sales that is expected there.
             None if there is no estimate of it.
         useful: Whether the error is small enough. None if ``relative_error`` is unknown.
         notes: Warnings for the person who carries it out.
@@ -158,7 +158,9 @@ def propose_tests(
         commercial: Other dates with unusual sales, to be avoided.
         share: Part of the sales of the zones used that the ones switched off should have.
         excluded: Zones that must not be touched nor compared.
-        expected_roas: What the channel is thought to sell per euro, to judge the error.
+        expected_roas: What the channel is thought to sell per euro, to judge the error: its
+            average ROAS when switching it off, and the marginal one when raising and lowering
+            it, since what is measured then is the change around the usual spend.
         durations: Weeks that count.
         seed: Seed of the draw of candidate groups.
 
