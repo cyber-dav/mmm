@@ -1,0 +1,80 @@
+{
+ "priors": "roas_wide",
+ "scenario": "useless_channel",
+ "seed": 303,
+ "quality": {
+  "rhat": 1.0033658093164608,
+  "ess": 1415.9041600509236,
+  "divergences": 0.0
+ },
+ "failures": [
+  "meta_ads: error del -32% en contribución y ROAS",
+  "meta_ads: error del 31% en la curva"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1460146511,
+   "contribucion_real": 2878923.9669236927,
+   "contribucion": 1946585.7002589079,
+   "error": -0.3238495623,
+   "dentro": true,
+   "error_curva": 0.3147631476,
+   "error_marginal": -0.387980633,
+   "marginal_dentro": false,
+   "roas_real": 3.1243655755,
+   "roas": 2.1125411514,
+   "roas_minimo": 0.6276806545,
+   "roas_maximo": 4.7400842159,
+   "roas_mediana": 1.7714504479
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1171622654,
+   "contribucion_real": 2310050.747677792,
+   "contribucion": 2062055.6017128683,
+   "error": -0.1073548476,
+   "dentro": true,
+   "error_curva": 0.1161220428,
+   "error_marginal": 0.0131884624,
+   "marginal_dentro": true,
+   "roas_real": 3.0583972571,
+   "roas": 2.7300634856,
+   "roas_minimo": 0.9569816694,
+   "roas_maximo": 5.7270583315,
+   "roas_mediana": 2.3664863785
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0411498117,
+   "contribucion_real": 811337.6168769405,
+   "contribucion": 645962.3104848902,
+   "error": -0.2038304436,
+   "dentro": true,
+   "error_curva": 0.1807577369,
+   "error_marginal": -0.4250407043,
+   "marginal_dentro": true,
+   "roas_real": 2.0474929014,
+   "roas": 1.6301515149,
+   "roas_minimo": 0.2780794328,
+   "roas_maximo": 4.1660835747,
+   "roas_mediana": 1.2448528906
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0,
+   "contribucion_real": 0.0,
+   "contribucion": 532550.2605812937,
+   "error": null,
+   "dentro": false,
+   "error_curva": null,
+   "error_marginal": null,
+   "marginal_dentro": false,
+   "roas_real": 0.0,
+   "roas": 1.9836117517,
+   "roas_minimo": 0.2388628788,
+   "roas_maximo": 5.6404421824,
+   "roas_mediana": 1.3585368823
+  }
+ ]
+}

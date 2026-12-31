@@ -1,0 +1,79 @@
+{
+ "priors": "roas_wide",
+ "scenario": "two_years",
+ "seed": 301,
+ "quality": {
+  "rhat": 1.0062989854971096,
+  "ess": 1376.3895704431357,
+  "divergences": 0.0
+ },
+ "failures": [
+  "google_ads: error del 31% en la curva"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1370502533,
+   "contribucion_real": 1773083.735709791,
+   "contribucion": 1556992.8719224683,
+   "error": -0.1218729039,
+   "dentro": true,
+   "error_curva": 0.1161994055,
+   "error_marginal": -0.0784121817,
+   "marginal_dentro": true,
+   "roas_real": 2.7364327176,
+   "roas": 2.4029357159,
+   "roas_minimo": 0.8718339011,
+   "roas_maximo": 5.1394874384,
+   "roas_mediana": 2.0120733207
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.0960324743,
+   "contribucion_real": 1242417.392128238,
+   "contribucion": 1610121.7778483215,
+   "error": 0.2959588203,
+   "dentro": true,
+   "error_curva": 0.3101833644,
+   "error_marginal": -0.0601389426,
+   "marginal_dentro": true,
+   "roas_real": 2.2779310454,
+   "roas": 2.9521048304,
+   "roas_minimo": 0.7543650911,
+   "roas_maximo": 7.0218597384,
+   "roas_mediana": 2.3830720906
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0423493753,
+   "contribucion_real": 547893.83279351,
+   "contribucion": 429321.7956956779,
+   "error": -0.2164142577,
+   "dentro": true,
+   "error_curva": 0.1803102902,
+   "error_marginal": -0.5697325402,
+   "marginal_dentro": false,
+   "roas_real": 2.1148889655,
+   "roas": 1.65719684,
+   "roas_minimo": 0.231197781,
+   "roas_maximo": 4.6338302013,
+   "roas_mediana": 1.1550814696
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0148422303,
+   "contribucion_real": 192020.9304501351,
+   "contribucion": 532588.7894592683,
+   "error": 1.7735975876,
+   "dentro": true,
+   "error_curva": 1.863140893,
+   "error_marginal": 0.6516838406,
+   "marginal_dentro": true,
+   "roas_real": 1.082862668,
+   "roas": 3.0034252837,
+   "roas_minimo": 0.3833123593,
+   "roas_maximo": 8.5167547177,
+   "roas_mediana": 2.1538968274
+  }
+ ]
+}

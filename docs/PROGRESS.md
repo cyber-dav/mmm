@@ -308,3 +308,45 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 - No abre archivos: al elegir uno, carga otro inventado.
 
 **Límites:** no ejecuta el modelo ni guarda nada. La revisión y el cálculo son una grabación.
+
+## Examen más realista y punto de partida por canal (2026-12-31)
+
+**Plan:** examinar el modelo con tiendas inventadas más parecidas a las reales, a partir de lo que cuentan otros equipos en foros y repositorios, y probar si ayuda que cada canal parta de un ROAS distinto. La variante se eligió con las semillas 201 y 202 y se juzgó con las 301 a 303.
+
+**Tiendas nuevas** (`src/mmm/synthetic/generator.py`)
+
+| Tienda | Qué le pasa |
+|---|---|
+| `hidden_demand` | Una demanda que no está en los datos mueve ventas y gasto |
+| `brand_search` | Google de marca crece cuando ya hay más demanda |
+| `meta_drives_search` | Meta genera búsquedas de marca, que se lleva Google |
+| `unusual_channels` | Al revés de lo habitual: Meta rinde poco y TikTok mucho |
+
+**Resultado en 33 tiendas**, 66 cálculos. `roas_wide` es el conjunto anterior y `roas_by_channel`, el que se incorpora:
+
+| Medida | `roas_wide` | `roas_by_channel` |
+|---|---|---|
+| Aprueban, seis tipos de tienda anteriores | 6 de 18 | 8 de 18 |
+| Aprueban, cuatro tipos nuevos | **0 de 12** | **1 de 12** |
+| Aprueban, ROAS alto | 1 de 3 | 0 de 3 |
+| ROAS de TikTok entre el real, tiendas anteriores | 2,7 | 1,5 |
+| ROAS de TikTok entre el real, si rinde mucho | 0,8 | 0,45 |
+| ROAS de Google de marca entre el real | **23** | **17** |
+| Error típico de los canales grandes | 22 % | 26 % |
+| ROAS marginal real dentro del rango, tiendas anteriores | 63 de 69 | 62 de 69 |
+| ROAS marginal real dentro del rango, tiendas nuevas | **34 de 54** | **32 de 54** |
+
+- **El modelo sigue sin aprobar.** El punto de partida por canal ayuda en unos casos y estropea otros. Gema lo aprobó conociendo ese intercambio.
+- **El ROAS marginal no es fiable cuando hay demanda oculta:** el valor real cae dentro del rango en 3 de 12 casos. Corrige lo que se concluyó en la fase 4 con tiendas más sencillas.
+- El valor real de Google de marca queda fuera del rango en las seis tiendas donde está separado.
+- Cuando Meta genera búsquedas de marca, el modelo le reconoce cerca de la mitad de lo que aporta.
+
+**Cálculo aparte para Google**, repetido con `roas_by_channel` en las nueve tiendas de su prueba: el error medio de Google genérico baja del 37 % al 23 %, y el de Google de marca, del 96 % al 61 %. A cambio, el valor real de Google de marca queda fuera del rango en 2 de 9 tiendas; antes, en ninguna.
+
+**Sin comprobar:** cuántas recomendaciones de presupuesto saldrían mal en las tiendas nuevas, y el efecto en clientes reales.
+
+Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_reading_by_channel/`. Código en `notebooks/channel_prior_trial.py`, donde `by_channel_capped` es `roas_by_channel`.
+
+**Pruebas:** 214 de 214 pasan, lentas incluidas. `tests/test_recovery.py`, en rojo desde la fase 4, **ahora pasa** sin haber tocado sus límites ni su semilla. Es una sola tienda y de las sencillas: no significa que el modelo apruebe el examen. `ruff` y `mypy` sin errores. No se ha probado en Windows.
+
+**Estado:** incorporado en la rama `claude/project-thread-cg0ukv`. Falta llevarlo a la aplicación y repetir los resultados grabados de la versión de prueba.

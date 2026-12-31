@@ -1,0 +1,77 @@
+{
+ "priors": "by_channel_capped",
+ "scenario": "useless_channel",
+ "seed": 301,
+ "quality": {
+  "rhat": 1.0044003528810812,
+  "ess": 1782.4915798903498,
+  "divergences": 0.0
+ },
+ "failures": [],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1575899319,
+   "contribucion_real": 3122433.7621522844,
+   "contribucion": 3061986.9049455468,
+   "error": -0.0193588918,
+   "dentro": true,
+   "error_curva": 0.0214295465,
+   "error_marginal": 0.054667333,
+   "marginal_dentro": true,
+   "roas_real": 3.232181669,
+   "roas": 3.169610214,
+   "roas_minimo": 1.2832017346,
+   "roas_maximo": 6.1194121421,
+   "roas_mediana": 2.8124162976
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1173776356,
+   "contribucion_real": 2325680.8847863167,
+   "contribucion": 2260595.7946985797,
+   "error": -0.0279853915,
+   "dentro": true,
+   "error_curva": 0.0325658976,
+   "error_marginal": 0.0405329759,
+   "marginal_dentro": true,
+   "roas_real": 3.0671751087,
+   "roas": 2.9813390124,
+   "roas_minimo": 1.2078760953,
+   "roas_maximo": 5.9328696959,
+   "roas_mediana": 2.6588690704
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0344017623,
+   "contribucion_real": 681624.916468761,
+   "contribucion": 990923.2440205053,
+   "error": 0.4537661697,
+   "dentro": true,
+   "error_curva": 0.4975025991,
+   "error_marginal": -0.0395553175,
+   "marginal_dentro": true,
+   "roas_real": 1.8103636835,
+   "roas": 2.6318454781,
+   "roas_minimo": 0.53239606,
+   "roas_maximo": 6.5751197704,
+   "roas_mediana": 2.127164849
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0,
+   "contribucion_real": 0.0,
+   "contribucion": 223382.2350063178,
+   "error": null,
+   "dentro": false,
+   "error_curva": null,
+   "error_marginal": null,
+   "marginal_dentro": false,
+   "roas_real": 0.0,
+   "roas": 0.8056716974,
+   "roas_minimo": 0.1106711242,
+   "roas_maximo": 2.4160666121,
+   "roas_mediana": 0.5404331388
+  }
+ ]
+}

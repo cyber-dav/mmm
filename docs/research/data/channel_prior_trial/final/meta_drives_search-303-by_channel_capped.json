@@ -1,0 +1,99 @@
+{
+ "priors": "by_channel_capped",
+ "scenario": "meta_drives_search",
+ "seed": 303,
+ "quality": {
+  "rhat": 1.0046332857679074,
+  "ess": 1770.1244505052146,
+  "divergences": 0.0
+ },
+ "failures": [
+  "meta_ads: error del -59% en contribución y ROAS",
+  "meta_ads: error del 58% en la curva",
+  "google_generica: error del -32% en contribución y ROAS",
+  "google_generica: error del 33% en la curva",
+  "google_marca: la verdad queda fuera del rango"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1474684773,
+   "contribucion_real": 2878923.9669236927,
+   "contribucion": 1180394.9220386324,
+   "error": -0.5899874621,
+   "dentro": true,
+   "error_curva": 0.5795982639,
+   "error_marginal": -0.6721683071,
+   "marginal_dentro": false,
+   "roas_real": 3.1243655755,
+   "roas": 1.2810290589,
+   "roas_minimo": 0.2618746378,
+   "roas_maximo": 3.1781628786,
+   "roas_mediana": 1.0175610945
+  },
+  {
+   "canal": "google_generica",
+   "peso_real": 0.0828301717,
+   "contribucion_real": 1617035.5233744546,
+   "contribucion": 1092874.3649327536,
+   "error": -0.3241494394,
+   "dentro": true,
+   "error_curva": 0.3303908567,
+   "error_marginal": -0.262976461,
+   "marginal_dentro": true,
+   "roas_real": 3.0583972571,
+   "roas": 2.0670195006,
+   "roas_minimo": 0.4222729707,
+   "roas_maximo": 4.9990023726,
+   "roas_mediana": 1.7120488165
+  },
+  {
+   "canal": "google_marca",
+   "peso_real": 0.0088902635,
+   "contribucion_real": 173558.3972574859,
+   "contribucion": 1942535.6464255091,
+   "error": 10.1924036931,
+   "dentro": false,
+   "error_curva": 9.7713431532,
+   "error_marginal": 14.1440827158,
+   "marginal_dentro": false,
+   "roas_real": 0.7382458598,
+   "roas": 8.2627456871,
+   "roas_minimo": 3.2557744639,
+   "roas_maximo": 15.9350214727,
+   "roas_mediana": 7.431917629
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.040007703,
+   "contribucion_real": 781042.4105269439,
+   "contribucion": 830692.4070568417,
+   "error": 0.0635688867,
+   "dentro": true,
+   "error_curva": 0.0766246268,
+   "error_marginal": 0.0211789655,
+   "marginal_dentro": true,
+   "roas_real": 2.0946100556,
+   "roas": 2.227762085,
+   "roas_minimo": 0.4213383264,
+   "roas_maximo": 5.469594032,
+   "roas_mediana": 1.7794467738
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0173154017,
+   "contribucion_real": 338036.4802752396,
+   "contribucion": 803562.6126591497,
+   "error": 1.3771476144,
+   "dentro": true,
+   "error_curva": 1.363964562,
+   "error_marginal": 1.2038255158,
+   "marginal_dentro": true,
+   "roas_real": 1.1977246042,
+   "roas": 2.8471681855,
+   "roas_minimo": 0.3199953258,
+   "roas_maximo": 8.037520944,
+   "roas_mediana": 2.0445153676
+  }
+ ]
+}

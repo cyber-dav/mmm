@@ -2,7 +2,7 @@
 
 Herramienta de Marketing Mix Model para una agencia con varias cuentas de ecommerce. Estima cuánto aporta cada canal a las ventas y ayuda a repartir el presupuesto.
 
-> **Fiabilidad:** la herramienta funciona de principio a fin, pero **no aprueba el examen con tiendas inventadas**: el ROAS medio suele salir inflado, sobre todo en canales pequeños. Los rangos contienen el valor real casi siempre, no siempre. Por eso los resultados se dan como rangos y muchas veces la respuesta será «no concluyente». Detalles en [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Fiabilidad:** la herramienta funciona de principio a fin, pero **no aprueba el examen con tiendas inventadas**: el ROAS medio suele salir inflado, sobre todo en canales pequeños. Los rangos contienen el valor real casi siempre en las tiendas sencillas, pero **fallan a menudo en las más realistas**, también el del ROAS marginal, y Google de marca sale muy inflado. Por eso los resultados se dan como rangos y muchas veces la respuesta será «no concluyente». Detalles en [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Usarla sin comandos, en Windows
 
@@ -66,7 +66,7 @@ Cómo se calcula: [docs/methodology.md](docs/methodology.md). Decisiones: [docs/
 
 ```bash
 uv run pytest -m "not slow"   # pruebas rápidas
-uv run pytest                 # todas; test_recovery falla, ver docs/PROGRESS.md
+uv run pytest                 # todas, unos minutos más
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pre-commit install     # revisa el código antes de cada commit
 ```

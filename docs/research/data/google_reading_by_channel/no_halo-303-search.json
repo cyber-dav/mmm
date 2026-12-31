@@ -1,0 +1,72 @@
+{
+ "variant": "no_halo",
+ "seed": 303,
+ "reading": "search",
+ "quality": {
+  "rhat": 1.0028556609325392,
+  "ess": 2671.0334711921046,
+  "divergences": 0.0
+ },
+ "rows": [
+  {
+   "channel": "meta_ads",
+   "share": 0.1100529754054746,
+   "real_roas": 2.4994924604380646,
+   "direct": 1.0,
+   "error": 0.41995279654102435,
+   "inside": true,
+   "real_marginal": 1.4449837160604153,
+   "marginal": 1.8975675855425116,
+   "marginal_error": 0.31321035970980704,
+   "marginal_inside": true
+  },
+  {
+   "channel": "youtube",
+   "share": 0.03163510841955359,
+   "real_roas": 1.6626127818112229,
+   "direct": 1.0,
+   "error": -0.26785929179683043,
+   "inside": true,
+   "real_marginal": 0.9391058596831785,
+   "marginal": 0.4497531022742936,
+   "marginal_error": -0.5210837014412575,
+   "marginal_inside": true
+  },
+  {
+   "channel": "tiktok",
+   "share": 0.014576411188218973,
+   "real_roas": 1.1368243437891579,
+   "direct": 1.0,
+   "error": -0.08646646497640853,
+   "inside": true,
+   "real_marginal": 0.7488605905671709,
+   "marginal": 0.4727790170920335,
+   "marginal_error": -0.3686688509887256,
+   "marginal_inside": true
+  },
+  {
+   "channel": "google_generica",
+   "share": 0.08371490284874471,
+   "real_roas": 3.482036657139441,
+   "direct": 1.0,
+   "error": 0.3531978661147972,
+   "inside": true,
+   "real_marginal": 1.9102756573936963,
+   "marginal": 2.5405775662680354,
+   "marginal_error": 0.32995337946896,
+   "marginal_inside": true
+  },
+  {
+   "channel": "google_marca",
+   "share": 0.028563147127288833,
+   "real_roas": 2.616844764537545,
+   "direct": 1.0,
+   "error": -0.650259625749391,
+   "inside": true,
+   "real_marginal": 1.4697524682243293,
+   "marginal": 0.43967631418994,
+   "marginal_error": -0.7008500929948213,
+   "marginal_inside": false
+  }
+ ]
+}

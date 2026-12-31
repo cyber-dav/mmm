@@ -1,0 +1,81 @@
+{
+ "priors": "roas_wide",
+ "scenario": "unusual_channels",
+ "seed": 301,
+ "quality": {
+  "rhat": 1.0034510555388167,
+  "ess": 1733.4972866260518,
+  "divergences": 0.0
+ },
+ "failures": [
+  "publicidad total: error del +23%",
+  "meta_ads: error del +57% en contribución y ROAS",
+  "meta_ads: error del 60% en la curva"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.0552098151,
+   "contribucion_real": 1040811.2540507613,
+   "contribucion": 1633530.0831988822,
+   "error": 0.5694777289,
+   "dentro": true,
+   "error_curva": 0.5983679061,
+   "error_marginal": 0.2596794333,
+   "marginal_dentro": true,
+   "roas_real": 1.0773938897,
+   "roas": 1.6909457151,
+   "roas_minimo": 0.4573224583,
+   "roas_maximo": 4.0010856749,
+   "roas_mediana": 1.3759677941
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1233657026,
+   "contribucion_real": 2325680.8847863167,
+   "contribucion": 2502569.487524525,
+   "error": 0.0760588453,
+   "dentro": true,
+   "error_curva": 0.0775938508,
+   "error_marginal": 0.0611534679,
+   "marginal_dentro": true,
+   "roas_real": 3.0671751087,
+   "roas": 3.3004609059,
+   "roas_minimo": 1.2867254199,
+   "roas_maximo": 6.9122340444,
+   "roas_mediana": 2.8764019199
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.036156782,
+   "contribucion_real": 681624.916468761,
+   "contribucion": 1333763.1410385123,
+   "error": 0.9567405897,
+   "dentro": true,
+   "error_curva": 1.0139273141,
+   "error_marginal": 0.3130110182,
+   "marginal_dentro": true,
+   "roas_real": 1.8103636835,
+   "roas": 3.5424121018,
+   "roas_minimo": 0.8111449203,
+   "roas_maximo": 8.5477753915,
+   "roas_mediana": 2.8339923592
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0593164479,
+   "contribucion_real": 1118229.1846298552,
+   "contribucion": 893268.2080149068,
+   "error": -0.2011760914,
+   "dentro": true,
+   "error_curva": 0.1765107551,
+   "error_marginal": -0.553333359,
+   "marginal_dentro": false,
+   "roas_real": 4.0331121464,
+   "roas": 3.2217464088,
+   "roas_minimo": 0.4478442314,
+   "roas_maximo": 8.775151846,
+   "roas_mediana": 2.3458408375
+  }
+ ]
+}

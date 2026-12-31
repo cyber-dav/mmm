@@ -67,3 +67,22 @@ def test_save(tmp_path: Path) -> None:
     }
     assert (tmp_path / "raw" / "sintetico" / "ventas.csv").is_file()
     assert load_config(tmp_path / "config.yaml").client == "sintetico"
+
+
+def test_hidden_demand_moves_spend_but_is_not_in_the_table() -> None:
+    data = generate("hidden_demand")
+    hidden = data.contributions["demanda_oculta"]
+    assert "demanda_oculta" not in data.table
+    assert np.corrcoef(hidden, np.log(data.table["meta_ads_gasto"]))[0, 1] > 0.4
+
+
+def test_meta_raises_brand_search_spend() -> None:
+    def link(name: str) -> float:
+        shops = [generate(name, seed) for seed in range(10)]
+        pairs = [
+            np.corrcoef(shop.contributions["meta_ads"], shop.table["google_marca_gasto"])
+            for shop in shops
+        ]
+        return float(np.mean([pair[0, 1] for pair in pairs]))
+
+    assert link("meta_drives_search") > 0.4 > 0.2 > abs(link("brand_search"))

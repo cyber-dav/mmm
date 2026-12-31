@@ -1,0 +1,82 @@
+{
+ "priors": "by_channel_capped",
+ "scenario": "high_roas",
+ "seed": 303,
+ "quality": {
+  "rhat": 1.0022669084093219,
+  "ess": 1892.7435890070863,
+  "divergences": 0.0
+ },
+ "failures": [
+  "publicidad total: error del -43%",
+  "meta_ads: error del -48% en contribución y ROAS",
+  "meta_ads: error del 48% en la curva",
+  "youtube: la verdad queda fuera del rango"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1438199477,
+   "contribucion_real": 2878923.9669236927,
+   "contribucion": 1498521.4645515208,
+   "error": -0.4794855711,
+   "dentro": true,
+   "error_curva": 0.4808092487,
+   "error_marginal": -0.4624187525,
+   "marginal_dentro": false,
+   "roas_real": 18.7461934533,
+   "roas": 9.7576641798,
+   "roas_minimo": 2.8822777702,
+   "roas_maximo": 20.9650139766,
+   "roas_mediana": 8.3439704996
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1154012337,
+   "contribucion_real": 2310050.747677792,
+   "contribucion": 1765783.8881623282,
+   "error": -0.2356081831,
+   "dentro": true,
+   "error_curva": 0.257248977,
+   "error_marginal": -0.0063421729,
+   "marginal_dentro": true,
+   "roas_real": 18.3503835425,
+   "roas": 14.026883017,
+   "roas_minimo": 5.0589134448,
+   "roas_maximo": 27.3237118889,
+   "roas_mediana": 12.7203586499
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0405313009,
+   "contribucion_real": 811337.6168769405,
+   "contribucion": 214311.4744963347,
+   "error": -0.7358541376,
+   "dentro": false,
+   "error_curva": 0.7300476872,
+   "error_marginal": -0.7954080855,
+   "marginal_dentro": false,
+   "roas_real": 12.2849574084,
+   "roas": 3.245020669,
+   "roas_minimo": 0.3603911906,
+   "roas_maximo": 10.3171702584,
+   "roas_mediana": 2.0433413948
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.015010993,
+   "contribucion_real": 300483.4046191423,
+   "contribucion": 101829.3963566594,
+   "error": -0.6611147411,
+   "dentro": true,
+   "error_curva": 0.6576710439,
+   "error_marginal": -0.7354217043,
+   "marginal_dentro": false,
+   "roas_real": 6.7153370118,
+   "roas": 2.2757287216,
+   "roas_minimo": 0.1975864282,
+   "roas_maximo": 7.8324721824,
+   "roas_mediana": 1.2167968659
+  }
+ ]
+}

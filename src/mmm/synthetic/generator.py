@@ -33,7 +33,8 @@ class ChannelTruth:
 
     ``kappa`` is a share of the channel's maximum spend and ``effect`` the sales per
     period it would reach if fully saturated. ``claimed_roas`` is what the platform
-    says about itself, which the model must not trust.
+    says about itself, which the model must not trust. If a channel pushes another one,
+    its ``effect`` is the total, including the sales that arrive through the searches.
     """
 
     name: str
@@ -45,6 +46,10 @@ class ChannelTruth:
     lam: float | None = None
     k: float | None = None
     claimed_roas: float = 4.0
+    # How closely spend follows the demand that nobody writes down, from 0 to 1.
+    hidden_weight: float = 0.0
+    # Channel whose advertising makes people search, and so raises this one's spend.
+    pushed_by: str | None = None
 
     @property
     def kind(self) -> str:
@@ -72,6 +77,17 @@ CHANNELS = (
     ChannelTruth("tiktok", 1800, 6_000, 0.7, alpha=0.3, claimed_roas=2.5),
 )
 
+# Google split in two: people who search for the shop by name would mostly buy anyway.
+WITH_BRAND = (
+    CHANNELS[0],
+    ChannelTruth("google_generica", 3500, 21_000, 0.35, alpha=0.2, claimed_roas=4.0),
+    ChannelTruth(
+        "google_marca", 1500, 2_600, 0.5, alpha=0.1, claimed_roas=15.0, hidden_weight=0.85
+    ),
+    *CHANNELS[2:],
+)
+PUSH = 0.6
+
 
 @dataclass(frozen=True)
 class Scenario:
@@ -84,6 +100,8 @@ class Scenario:
     spend_variation: float = 0.45
     shared_spend: float = 0.0
     demand_driven_spend: float = 0.0
+    # Typical size of the unrecorded demand, as a share of the baseline.
+    hidden_demand: float = 0.0
     noise: float = 0.04
 
 
@@ -106,6 +124,34 @@ SCENARIOS: dict[str, Scenario] = {
     "s_curve": Scenario(
         "Gastar poco casi no se nota: hay que llegar a un mínimo para que funcione",
         channels=tuple(replace(channel, slope=2.0) for channel in CHANNELS),
+    ),
+    "hidden_demand": Scenario(
+        "Se gasta más cuando se espera vender más, por motivos que no están en los datos",
+        channels=tuple(replace(channel, hidden_weight=0.6) for channel in CHANNELS),
+        hidden_demand=0.08,
+    ),
+    "brand_search": Scenario(
+        "La búsqueda de marca recoge a gente que ya iba a comprar",
+        channels=WITH_BRAND,
+        hidden_demand=0.08,
+    ),
+    "meta_drives_search": Scenario(
+        "Meta hace que más gente busque la marca, y Google Marca se lleva el mérito",
+        channels=tuple(
+            replace(channel, hidden_weight=0.6, pushed_by="meta_ads")
+            if channel.name == "google_marca"
+            else channel
+            for channel in WITH_BRAND
+        ),
+        hidden_demand=0.08,
+    ),
+    "unusual_channels": Scenario(
+        "Al revés de lo habitual: Meta rinde poco y TikTok mucho",
+        channels=(
+            replace(CHANNELS[0], effect=15_000),
+            *CHANNELS[1:3],
+            replace(CHANNELS[3], effect=22_000),
+        ),
     ),
 }
 
@@ -150,6 +196,19 @@ class SyntheticData:
         (folder / "truth.json").write_text(json.dumps(truth, indent=2), encoding="utf-8")
 
 
+def _persistent(n: int, seed: int) -> Array:
+    """Standardized demand that nobody records and that lasts several weeks.
+
+    It has its own random numbers, so the shops without it stay as they were.
+    """
+    shocks = np.random.default_rng([seed, 1]).normal(size=n)
+    out = np.empty(n)
+    out[0] = shocks[0]
+    for t in range(1, n):
+        out[t] = 0.8 * out[t - 1] + 0.6 * shocks[t]
+    return np.asarray((out - out.mean()) / out.std(), dtype=float)
+
+
 def generate(scenario: str = "base", seed: int = 42) -> SyntheticData:
     """Create a weekly synthetic shop.
 
@@ -175,6 +234,9 @@ def generate(scenario: str = "base", seed: int = 42) -> SyntheticData:
         "promocion": 0.6 * spec.baseline * promotion,
         "organico": 1.2 * organic,
     }
+    hidden = _persistent(n, seed)
+    if spec.hidden_demand:
+        parts["demanda_oculta"] = spec.hidden_demand * spec.baseline * hidden
     demand = np.sum(list(parts.values()), axis=0) / spec.baseline
     demand = (demand - demand.mean()) / demand.std()
     shared = rng.normal(size=n)
@@ -188,6 +250,12 @@ def generate(scenario: str = "base", seed: int = 42) -> SyntheticData:
         signal = np.sqrt(1 - spec.shared_spend**2) * own + spec.shared_spend * shared
         weight = spec.demand_driven_spend
         signal = np.sqrt(1 - weight**2) * signal + weight * demand
+        weight = truth.hidden_weight
+        signal = np.sqrt(1 - weight**2) * signal + weight * hidden
+        if truth.pushed_by:
+            pusher = contributions[truth.pushed_by]
+            pushed = (pusher - pusher.mean()) / pusher.std()
+            signal = np.sqrt(1 - PUSH**2) * signal + PUSH * pushed
         sigma = spec.spend_variation
         spend = truth.mean_spend * np.exp(sigma * signal - sigma**2 / 2)
         reference = float(spend.max())

@@ -48,11 +48,13 @@ La fila `base` de las contribuciones es todo lo que no explican los canales, aza
 
 ### Supuestos de partida (priors)
 
-> Aprobado por Gema el 2026-12-30. Conjunto `roas_wide`: el rango de ROAS se amplió el mismo día tras comprobar que el anterior recortaba a los clientes con ROAS alto.
+> Conjunto `roas_by_channel`, aprobado por Gema el 2026-12-31. Sustituye a `roas_wide`, que partía de un ROAS de 3 en todos los canales y sigue disponible en `priors`, en la configuración del cliente. **Conviene usar `roas_wide` si el ROAS del cliente es muy alto, de 6 o más:** `roas_by_channel` lo recorta.
 
 | Parámetro | Prior | Justificación |
 |---|---|---|
-| ROAS de cada canal | LogNormal(ln 3; 1,2): centro en 3 y 90 % entre 0,4 y 22 | Se expresa en ROAS, como en Meridian, pero más ancho: su LogNormal(0,2; 0,9) dejaba el resultado un 44 % por debajo cuando el ROAS real era de 6 a 18 |
+| ROAS de los canales con dato publicado | LogNormal(ln centro; 1,0): 90 % entre el centro dividido y multiplicado por 5. Centros: Meta 3; Google sin separar 2; Google genérico 1,5; Google de marca 0,7; YouTube 2; TikTok 1 | Medianas redondeadas de 225 pruebas geográficas publicadas por Stella, un proveedor con clientes sobre todo de EE. UU. Orientan, no son una referencia del mercado español |
+| ROAS del resto de canales | LogNormal(ln 3; 1,2): centro en 3 y 90 % entre 0,4 y 22 | El de `roas_wide` |
+| Peso total de la publicidad | Penalización suave si explica más del 50 % de las ventas | Criterio propio. Evita que se lleve ventas que habrían llegado igual |
 | κ, gasto con la mitad del efecto | Normal truncada en torno a 0,8 veces el gasto mediano, entre 0,1 y 10 veces | El de Meridian |
 | s, forma de la curva | LogNormal(0,2; 0,45): 90 % entre 0,6 y 2,6 | Cerca del rango 0,5 a 3 de Robyn. Admite curvas con y sin arranque lento |
 | Arrastre geométrico | Beta(3; 3), centrada en 0,5 | Jin et al. (2017) |
@@ -61,7 +63,9 @@ La fila `base` de las contribuciones es todo lo que no explican los canales, aza
 
 El prior de ROAS es exacto solo con los valores típicos de arrastre y curva. Para otros valores es aproximado.
 
-Resultado de compararlo con otros tres conjuntos: [PROGRESS.md](PROGRESS.md), fase 3.
+El nombre del canal en la configuración decide su centro: `tiktok` lo tiene, `tiktok_ads` no.
+
+Comparaciones: [PROGRESS.md](PROGRESS.md), fase 3 y «Examen más realista».
 
 ### Experimentos de incrementalidad
 
@@ -76,7 +80,7 @@ Se cargan en `experiments`, en la configuración del cliente. Cada uno añade al
 | Predicción de periodos no vistos (WMAPE) | 15 %, y mejor que repetir el año anterior | Fallo; o aviso si solo falla lo segundo |
 | Signo de promociones y precio | El indicado en `expected_sign` | Fallo |
 | Peso de un canal y ROAS | Los de `review` | Aviso |
-| Otros supuestos y ventanas de arrastre | Ningún par de canales ordenado con un 90 % de confianza debe invertirse | Fallo |
+| Otros supuestos, entre ellos el mismo ROAS de partida en todos los canales, y ventanas de arrastre | Ningún par de canales ordenado con un 90 % de confianza debe invertirse | Fallo |
 
 Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con efecto negativo: el modelo lo excluye de partida. Los límites de ROAS y de peso son criterio propio y no proceden de una referencia del sector.
 
@@ -88,7 +92,7 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - Los experimentos de otros canales no entran en ese cálculo.
 - Si no supera sus comprobaciones, el informe no muestra sus cifras.
 - El reparto de presupuesto sigue usando el cálculo general. Si el plan sube Google, se avisa.
-- En nueve tiendas inventadas, el error medio de Google genérico bajó del 93 % al 37 %, siempre por exceso. Google de marca sigue sin medirse bien. Detalle en [la prueba](research/dag_two_readings.md).
+- En nueve tiendas inventadas, el error medio de Google genérico bajó del 93 % al 37 %, siempre por exceso ([la prueba](research/dag_two_readings.md), con `roas_wide`). Con `roas_by_channel` queda en el 23 %. Google de marca sigue sin medirse bien: su error medio es del 61 %.
 - El cálculo aparte para Meta no está incluido: acierta más si su presupuesto es fijo, pero bastante menos si sube cuando hay más demanda.
 
 ### Reparto de presupuesto

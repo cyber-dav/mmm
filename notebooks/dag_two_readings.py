@@ -1,6 +1,7 @@
 """Does giving two readings measure Meta and Google better than one?
 
-Usage: python notebooks/dag_two_readings.py OUTPUT_FOLDER
+Usage: python notebooks/dag_two_readings.py OUTPUT_FOLDER [PRIORS [READING...]]
+The published results used ``roas_wide``, the priors of that moment.
 Adds one file per finished fit, so it can be interrupted and resumed.
 
 Readings, fixed before looking at any result:
@@ -39,6 +40,7 @@ READINGS = ("current", "split", "discovery", "search")
 JOBS = [(v, seed, reading) for seed in SEEDS for v in VARIANTS for reading in READINGS]
 SAMPLER = replace(SamplerSettings(), cores=1)
 GOOGLE = "google_ads"
+PRIORS = sys.argv[2] if len(sys.argv) > 2 else "roas_wide"
 
 
 def reading_of(shop: BrandShop, reading: str) -> tuple[pd.DataFrame, ClientConfig]:
@@ -67,7 +69,7 @@ def run(job: tuple[str, int, str]) -> None:
         return
     shop = generate_brand_shop(variant, seed)
     table, config = reading_of(shop, reading)
-    model = PyMCMarketingMMM(config, sampler=SAMPLER).fit(table)
+    model = PyMCMarketingMMM(config, PRIORS, SAMPLER).fit(table)
     draws = model.media_draws().sum(axis=1)
     _, marginal = model.roas_draws()
     rows = []
@@ -100,4 +102,4 @@ def run(job: tuple[str, int, str]) -> None:
 if __name__ == "__main__":
     Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(4) as pool:
-        list(pool.map(run, JOBS))
+        list(pool.map(run, [job for job in JOBS if job[2] in (sys.argv[3:] or READINGS)]))

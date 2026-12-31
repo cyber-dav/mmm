@@ -143,8 +143,13 @@ class ClientConfig(StrictModel):
     adstock_window: int = Field(default=8, gt=0)
     saturation: Literal["hill", "logistic"] = "hill"
     priors: Literal[
-        "roas_free_shape", "roas_wide", "roas_lognormal", "roas_halfnormal", "generic"
-    ] = "roas_wide"
+        "roas_by_channel",
+        "roas_wide",
+        "roas_free_shape",
+        "roas_lognormal",
+        "roas_halfnormal",
+        "generic",
+    ] = "roas_by_channel"
     seed: int = 42
     channels: list[ChannelConfig] = Field(min_length=1)
     organic: list[str] = []

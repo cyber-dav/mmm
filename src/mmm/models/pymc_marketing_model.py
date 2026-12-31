@@ -16,6 +16,7 @@ from mmm.features.transforms import adstock, geometric_weights, weibull_weights
 from mmm.ingest.schema import DATE, GEO, SALES, SPEND, DataError, media_column
 from mmm.models.adstock import PerChannelAdstock
 from mmm.models.base import LEVEL, Array, BaseMMM, interval
+from mmm.models.media_cap import CappedMMM
 from mmm.models.priors import PRIOR_SETS
 from mmm.models.saturation import ConcaveHill, HalfLogistic, saturate
 
@@ -54,6 +55,7 @@ class PyMCMarketingMMM(BaseMMM):
         self.sampler = sampler or SamplerSettings()
         self.yearly_terms = yearly_terms
         self._engine: Any = None
+        self._limit_media = False
         self._design: Design | None = None
         self._spend: pd.DataFrame | None = None
 
@@ -77,7 +79,8 @@ class PyMCMarketingMMM(BaseMMM):
         self._design = Design.from_table(table, self.config)
         self._spend = spend
         chosen = PRIOR_SETS[self.priors](table, self.config)
-        self._engine = MMM(
+        self._limit_media = chosen.limit_media
+        self._engine = self._engine_class()(
             date_column=DATE,
             channel_columns=self.channels,
             target_column=SALES,
@@ -256,6 +259,7 @@ class PyMCMarketingMMM(BaseMMM):
         settings = {
             "config": self.config.model_dump(mode="json"),
             "priors": self.priors,
+            "limit_media": self._limit_media,
             "yearly_terms": self.yearly_terms,
             "sampler": vars(self.sampler),
             "design": self._design.to_dict(),
@@ -274,8 +278,13 @@ class PyMCMarketingMMM(BaseMMM):
         )
         model._design = Design.from_dict(settings["design"])
         model._spend = pd.read_csv(folder / "spend.csv")
-        model._engine = MMM.load(str(folder / "model.nc"))
+        # Runs saved before the limit existed do not mention it.
+        model._limit_media = settings.get("limit_media", False)
+        model._engine = model._engine_class().load(str(folder / "model.nc"))
         return model
+
+    def _engine_class(self) -> Any:
+        return CappedMMM if self._limit_media else MMM
 
     def _fitted(self) -> Any:
         if self._engine is None:

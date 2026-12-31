@@ -1,0 +1,79 @@
+{
+ "priors": "roas_wide",
+ "scenario": "unusual_channels",
+ "seed": 303,
+ "quality": {
+  "rhat": 1.004954155901507,
+  "ess": 1471.568643238669,
+  "divergences": 1.0
+ },
+ "failures": [
+  "tiktok: error del 31% en la curva"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.0507797916,
+   "contribucion_real": 959641.3223078975,
+   "contribucion": 751895.0296464777,
+   "error": -0.2164832712,
+   "dentro": true,
+   "error_curva": 0.1869504268,
+   "error_marginal": -0.5434256269,
+   "marginal_dentro": true,
+   "roas_real": 1.0414551918,
+   "roas": 0.8159975651,
+   "roas_minimo": 0.1230937772,
+   "roas_maximo": 2.2127831958,
+   "roas_mediana": 0.5727665225
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1222372283,
+   "contribucion_real": 2310050.747677792,
+   "contribucion": 1966085.502151198,
+   "error": -0.1488994326,
+   "dentro": true,
+   "error_curva": 0.1582674297,
+   "error_marginal": 0.00498004,
+   "marginal_dentro": true,
+   "roas_real": 3.0583972571,
+   "roas": 2.6030036409,
+   "roas_minimo": 0.9447433709,
+   "roas_maximo": 5.408568781,
+   "roas_mediana": 2.2511224931
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0429322436,
+   "contribucion_real": 811337.6168769405,
+   "contribucion": 666042.8890988415,
+   "error": -0.1790804774,
+   "dentro": true,
+   "error_curva": 0.1544037394,
+   "error_marginal": -0.4099325639,
+   "marginal_dentro": true,
+   "roas_real": 2.0474929014,
+   "roas": 1.6808268951,
+   "roas_minimo": 0.2795117953,
+   "roas_maximo": 4.2296244185,
+   "roas_mediana": 1.2412016256
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0583007169,
+   "contribucion_real": 1101772.4836035217,
+   "contribucion": 1413530.2371106094,
+   "error": 0.282960192,
+   "dentro": true,
+   "error_curva": 0.3063770557,
+   "error_marginal": 0.0774646375,
+   "marginal_dentro": true,
+   "roas_real": 4.1038170628,
+   "roas": 5.2650339268,
+   "roas_minimo": 1.7867314269,
+   "roas_maximo": 11.2364398729,
+   "roas_mediana": 4.4653505699
+  }
+ ]
+}

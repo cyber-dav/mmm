@@ -18,8 +18,13 @@ CONFIDENT = 0.9
 def alternatives(config: ClientConfig) -> dict[str, ClientConfig]:
     """Versions of the configuration with other priors and carryover windows."""
     window = config.adstock_window
+    other = (
+        {"ROAS de partida más bajo": {"priors": "roas_free_shape"}}
+        if config.priors == "roas_wide"
+        else {"el mismo ROAS de partida en todos los canales": {"priors": "roas_wide"}}
+    )
     changes: dict[str, dict[str, Any]] = {
-        "ROAS de partida más bajo": {"priors": "roas_free_shape"},
+        **other,
         "curva sin arranque lento": {"priors": "roas_halfnormal"},
         "arrastre más corto": {"adstock_window": max(window // 2, 1)},
         "arrastre más largo": {"adstock_window": window + window // 2},

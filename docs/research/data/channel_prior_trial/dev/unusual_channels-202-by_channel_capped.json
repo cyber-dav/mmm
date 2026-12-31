@@ -1,0 +1,79 @@
+{
+ "priors": "by_channel_capped",
+ "scenario": "unusual_channels",
+ "seed": 202,
+ "quality": {
+  "rhat": 1.003893493470044,
+  "ess": 1527.2332159435382,
+  "divergences": 0.0
+ },
+ "failures": [
+  "publicidad total: error del +28%"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.0427515961,
+   "contribucion_real": 787898.5606137158,
+   "contribucion": 1590237.9546472763,
+   "error": 1.0183282901,
+   "dentro": true,
+   "error_curva": 1.0848825372,
+   "error_marginal": 0.1698207592,
+   "marginal_dentro": true,
+   "roas_real": 0.9132883811,
+   "roas": 1.8433157766,
+   "roas_minimo": 0.4548670212,
+   "roas_maximo": 4.3514254626,
+   "roas_mediana": 1.5260408537
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1176501394,
+   "contribucion_real": 2168255.317173928,
+   "contribucion": 2657699.3304887465,
+   "error": 0.2257317252,
+   "dentro": true,
+   "error_curva": 0.2202705306,
+   "error_marginal": 0.1901002432,
+   "marginal_dentro": true,
+   "roas_real": 2.7117617525,
+   "roas": 3.3238924111,
+   "roas_minimo": 1.4345832667,
+   "roas_maximo": 6.3362488306,
+   "roas_mediana": 3.0168920138
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0476783154,
+   "contribucion_real": 878696.4586093104,
+   "contribucion": 705214.9206481132,
+   "error": -0.1974305646,
+   "dentro": true,
+   "error_curva": 0.1794322055,
+   "error_marginal": -0.3823359343,
+   "marginal_dentro": true,
+   "roas_real": 2.1257646965,
+   "roas": 1.7060737722,
+   "roas_minimo": 0.3420015071,
+   "roas_maximo": 4.0465435905,
+   "roas_mediana": 1.3990858425
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.053946097,
+   "contribucion_real": 994209.7161012104,
+   "contribucion": 1234947.0355015742,
+   "error": 0.2421393751,
+   "dentro": true,
+   "error_curva": 0.2438258994,
+   "error_marginal": 0.1277894791,
+   "marginal_dentro": true,
+   "roas_real": 3.5958079004,
+   "roas": 4.4664945785,
+   "roas_minimo": 1.4626626508,
+   "roas_maximo": 9.4846664216,
+   "roas_mediana": 3.8673658144
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+{
+ "priors": "roas_wide",
+ "scenario": "demand_driven",
+ "seed": 303,
+ "quality": {
+  "rhat": 1.0027738497550245,
+  "ess": 1546.8469313417331,
+  "divergences": 1.0
+ },
+ "failures": [
+  "meta_ads: error del -49% en contribución y ROAS",
+  "meta_ads: error del 48% en la curva",
+  "google_ads: error del -32% en contribución y ROAS",
+  "google_ads: error del 32% en la curva"
+ ],
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.0985518234,
+   "contribucion_real": 1715723.8086783602,
+   "contribucion": 870990.4962728034,
+   "error": -0.4923480738,
+   "dentro": true,
+   "error_curva": 0.4750910357,
+   "error_marginal": -0.6487020719,
+   "marginal_dentro": false,
+   "roas_real": 1.8005499474,
+   "roas": 0.914052649,
+   "roas_minimo": 0.1711664663,
+   "roas_maximo": 2.3707317677,
+   "roas_mediana": 0.6959896816
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.0818589545,
+   "contribucion_real": 1425111.7064557918,
+   "contribucion": 964532.0028849504,
+   "error": -0.3231884922,
+   "dentro": true,
+   "error_curva": 0.3156821766,
+   "error_marginal": -0.3923656631,
+   "marginal_dentro": true,
+   "roas_real": 1.8216684419,
+   "roas": 1.232926165,
+   "roas_minimo": 0.2490681768,
+   "roas_maximo": 3.1984798824,
+   "roas_mediana": 0.9533325544
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0221654648,
+   "contribucion_real": 385886.4738830429,
+   "contribucion": 540888.4226864269,
+   "error": 0.4016775899,
+   "dentro": true,
+   "error_curva": 0.4744893128,
+   "error_marginal": -0.1455528737,
+   "marginal_dentro": true,
+   "roas_real": 0.9468159788,
+   "roas": 1.3271307393,
+   "roas_minimo": 0.2256633993,
+   "roas_maximo": 3.4906482282,
+   "roas_mediana": 0.9624069157
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0097243184,
+   "contribucion_real": 169294.1241321712,
+   "contribucion": 839626.4531172583,
+   "error": 3.9595723267,
+   "dentro": true,
+   "error_curva": 4.2027018995,
+   "error_marginal": 1.8345160336,
+   "marginal_dentro": true,
+   "roas_real": 0.5981172648,
+   "roas": 2.9664058348,
+   "roas_minimo": 0.3807463541,
+   "roas_maximo": 8.2801908475,
+   "roas_mediana": 2.185408442
+  }
+ ]
+}

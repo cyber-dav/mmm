@@ -6,9 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mmm.config import ClientConfig, ExperimentConfig
+from mmm.config import ChannelConfig, ClientConfig, ExperimentConfig
 from mmm.ingest.schema import DataError
 from mmm.models.base import interval
+from mmm.models.priors import PRIOR_SETS
 from mmm.models.pymc_marketing_model import BASELINE, PyMCMarketingMMM, SamplerSettings
 from mmm.synthetic import SyntheticData, generate
 
@@ -90,6 +91,7 @@ def test_prediction_survives_saving(
     model.save(tmp_path / "run")
     loaded = PyMCMarketingMMM.load(tmp_path / "run")
 
+    assert "media_cap" in loaded._engine.model.named_vars
     assert len(predicted) == len(future)
     np.testing.assert_allclose(loaded.predict(future)["media"], predicted["media"])
     np.testing.assert_allclose(loaded.media_draws(), model.media_draws())
@@ -164,3 +166,22 @@ def test_interval_is_central() -> None:
     mean, low, high = interval(np.arange(101, dtype=float))
 
     assert (mean, low, high) == pytest.approx((50, 5, 95))
+
+
+def test_each_channel_starts_from_its_own_roas(shop: SyntheticData) -> None:
+    channels = [*shop.config.channels[:-1], ChannelConfig(name="demand_gen")]
+    config = shop.config.model_copy(update={"channels": channels})
+    table = shop.table.rename(columns={"tiktok_gasto": "demand_gen_gasto"})
+    new, wide = (PRIOR_SETS[name](table, config) for name in ("roas_by_channel", "roas_wide"))
+    beta, before = (chosen.saturation["beta"].parameters for chosen in (new, wide))
+
+    ratio = np.exp((beta["mu"] - before["mu"]).to_numpy())
+    np.testing.assert_allclose(ratio, [1, 2 / 3, 2 / 3, 1])
+    # Channels without a published figure keep the previous start.
+    np.testing.assert_allclose(beta["sigma"], [1, 1, 1, 1.2])
+    assert new.limit_media and not wide.limit_media
+
+
+def test_the_limit_on_media_is_part_of_the_model(model: PyMCMarketingMMM) -> None:
+    assert model.priors == "roas_by_channel"
+    assert "media_cap" in model._engine.model.named_vars

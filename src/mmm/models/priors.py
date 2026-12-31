@@ -14,6 +14,17 @@ from mmm.features.transforms import adstock, geometric_weights, hill
 from mmm.ingest.schema import SALES, SPEND, media_column
 
 CHANNEL = ("channel",)
+# Starting ROAS by channel: rounded medians of 225 geo tests published by Stella, a vendor
+# whose customers are mostly US shops. Other channels keep the start of ``roas_wide``.
+CENTRES = {
+    "meta_ads": 3.0,
+    "google_ads": 2.0,
+    "google_generica": 1.5,
+    "google_marca": 0.7,
+    "youtube": 2.0,
+    "tiktok": 1.0,
+}
+WIDE_CENTRE, WIDE_SIGMA = 3.0, 1.2
 
 
 def _by_channel(values: np.ndarray) -> xr.DataArray:
@@ -22,11 +33,15 @@ def _by_channel(values: np.ndarray) -> xr.DataArray:
 
 @dataclass(frozen=True)
 class PriorSet:
-    """Priors of the engine, by component."""
+    """Priors of the engine, by component.
+
+    ``limit_media`` makes it unlikely that advertising explains most of the sales.
+    """
 
     adstock: dict[str, Any] = field(default_factory=dict)
     saturation: dict[str, Any] = field(default_factory=dict)
     model: dict[str, Any] = field(default_factory=dict)
+    limit_media: bool = False
 
 
 def _baseline() -> dict[str, Any]:
@@ -127,9 +142,24 @@ def roas_wide(table: pd.DataFrame, config: ClientConfig) -> PriorSet:
     For shops whose ROAS may be far above the usual one, which the narrower prior drags down.
     """
     chosen = roas_free_shape(table, config)
-    centre = _by_channel(np.log(3) + np.log(_effect_per_roas(table, config)))
-    beta = Prior("LogNormal", mu=centre, sigma=1.2, dims=CHANNEL)
+    centre = _by_channel(np.log(WIDE_CENTRE) + np.log(_effect_per_roas(table, config)))
+    beta = Prior("LogNormal", mu=centre, sigma=WIDE_SIGMA, dims=CHANNEL)
     return replace(chosen, saturation={**chosen.saturation, "beta": beta})
+
+
+def roas_by_channel(table: pd.DataFrame, config: ClientConfig) -> PriorSet:
+    """As ``roas_wide``, with a starting ROAS for each known channel and a limit on media.
+
+    90 % is within a factor of 5 of the centre. It suits usual shops better, but drags down
+    small channels that truly perform and shops whose ROAS is far above the usual one.
+    """
+    chosen = roas_wide(table, config)
+    names = config.channel_names
+    centres = np.array([CENTRES.get(name, WIDE_CENTRE) for name in names])
+    sigma = np.array([1.0 if name in CENTRES else WIDE_SIGMA for name in names])
+    centre = _by_channel(np.log(centres * _effect_per_roas(table, config)))
+    beta = Prior("LogNormal", mu=centre, sigma=_by_channel(sigma), dims=CHANNEL)
+    return replace(chosen, saturation={**chosen.saturation, "beta": beta}, limit_media=True)
 
 
 PRIOR_SETS: dict[str, Callable[[pd.DataFrame, ClientConfig], PriorSet]] = {
@@ -139,4 +169,5 @@ PRIOR_SETS: dict[str, Callable[[pd.DataFrame, ClientConfig], PriorSet]] = {
     "roas_halfnormal": roas_halfnormal,
     "roas_free_shape": roas_free_shape,
     "roas_wide": roas_wide,
+    "roas_by_channel": roas_by_channel,
 }

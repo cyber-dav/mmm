@@ -7,7 +7,9 @@ country: ES              # para los festivos nacionales
 currency: EUR
 adstock_window: 8        # cuántos periodos puede durar el efecto de un anuncio
 saturation: hill         # hill o logistic: cómo se agota el efecto al gastar más
-priors: roas_wide        # supuestos de partida, explicados en docs/methodology.md
+# Supuestos de partida, explicados en docs/methodology.md. roas_by_channel parte de un ROAS
+# distinto en cada canal. Con un cliente de ROAS muy alto (6 o más), mejor roas_wide.
+priors: roas_by_channel
 seed: 42                 # mismo número, mismos resultados
 
 # Aspecto del informe. El logo es opcional: un PNG, JPG o SVG junto a este archivo.
