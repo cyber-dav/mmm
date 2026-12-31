@@ -97,7 +97,7 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 
 ### Reparto de presupuesto
 
-- Cada plan se juzga por las ventas por periodo que alcanza cuando se mantiene el tiempo suficiente para que actúe el arrastre. Se maximizan ventas, no beneficio, y el presupuesto total viene dado.
+- Cada plan se juzga por las ventas por periodo que alcanza cuando se mantiene el tiempo suficiente para que actúe el arrastre. El reparto de una cantidad fija busca vender más. Cuánto gastar en total se calcula aparte.
 - Se busca el máximo de la venta media esperada entre todos los repartos de una rejilla de 400 partes. Así no se queda atascado en un máximo local con curvas en forma de S.
 - El plan se compara con repartir el mismo dinero como en las últimas 13 semanas.
 - Sin límites indicados, cada canal puede moverse entre el 50 % y el 150 % de lo habitual, y nunca por encima del mayor gasto visto. Es criterio propio.
@@ -105,9 +105,30 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 
 - Google de marca no puede subir de lo habitual sin un experimento de ese canal.
 - **Margen:** con `margin`, el siguiente euro compensa si vende más de 1/margen. Se dice «gana» o «pierde» solo con un 90 % de probabilidad.
+- **Consejo por canal:** bajar solo si casi seguro que pierde dinero, o si el reparto lo aconseja con claridad. Subir es siempre una prueba de cuatro semanas, salvo con un experimento. Cada paso mueve como mucho un 20 %. Un canal que no se puede medir nunca sube.
+- **Presupuesto total:** se comparan cantidades entre la mitad y vez y media de lo habitual, cada una con su mejor reparto, por lo que se gana después de pagar producto y anuncios. Solo cuenta la primera compra. En 84 casos inventados, «gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11 con un solo cálculo.
+- **Dos cálculos (`demand_unsure`):** si no se sabe si el presupuesto sube con las ventas, se calcula de las dos formas y solo se aconseja lo que sale en ambas.
 - **Experimento recomendado:** se simula cada prueba con cada resultado posible y se elige la que más estrecha el rango del siguiente euro, multiplicado por el gasto del canal. Supone un error de medida del 20 % de lo que vende el canal.
 
 - **Demanda compartida (`shared_demand`):** en clientes cuyo presupuesto sube con las ventas, la media de lo alto que está el gasto de cada canal entra como un factor más. Necesita tres canales. Si no, el modelo daría a los anuncios ventas que vienen de esa demanda.
+
+### Pruebas por zonas
+
+- Se eligen zonas que juntas se mueven como el resto. Durante la prueba, el resto dice cuánto habrían vendido las zonas cambiadas.
+- El error se mide repitiendo la misma comparación en fechas del pasado sin prueba, donde la respuesta correcta es cero. Si es demasiado grande, se avisa de que la prueba no serviría.
+- En 876 casos inventados, el rango contuvo la verdad en el 89 %; promete el 90 %.
+- El resultado puede entrar en el siguiente cálculo como un experimento más.
+
+### Clientes nuevos y beneficio
+
+- Con un año de ventas a clientes nuevos, un segundo cálculo estima qué parte de lo que vende cada canal viene de ellos. Parte de que todos traen tantos como la tienda, y solo los datos pueden decir otra cosa.
+- En 21 tiendas inventadas acertó las 21 veces que dijo «más clientes nuevos», pero en 66 de 87 canales no lo aclara.
+- El margen que sale de los costes no incluye envíos ni comisiones de pago.
+
+### Seguimiento de un plan
+
+- Se calcula con el gasto real cuánto se debería haber vendido, y se compara con lo vendido. En 24 casos inventados sin problemas, las ventas entraron en el rango en 23.
+- Que las ventas vayan como se esperaba no demuestra que el plan funcione. Para eso hace falta una prueba.
 
 ### Del cálculo al informe
 
@@ -122,4 +143,4 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - Canales que suben y bajan siempre juntos no se pueden separar sin experimentos.
 - El cálculo general no recoge que un canal ayude a otro, por ejemplo que YouTube aumente las búsquedas en Google.
 - Un canal con muy pocas ventas atribuibles, alrededor del 1 o 2 % del total, no se puede medir bien: el resultado depende sobre todo del supuesto de partida.
-- No admite datos por zona.
+- El modelo no se calcula por zonas. Las ventas por zona sirven para preparar y medir pruebas.

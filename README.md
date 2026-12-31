@@ -59,7 +59,7 @@ Cada análisis se guarda en `runs/<cliente>/` con su configuración, una huella 
 - **Los resultados son rangos, no cifras exactas.**
 - **Hay que contrastar con experimentos** de incrementalidad siempre que se pueda. Se añaden en `experiments`, dentro de la configuración.
 - **Con menos de dos años de datos, o con un gasto que apenas cambia, la herramienta avisa y no recomienda repartos.**
-- **Se maximizan ventas, no beneficio.**
+- **Sin el margen de la tienda no se puede decir si un canal gana dinero.** Con él, los consejos miran el beneficio de la primera compra, sin contar las siguientes.
 - **Los datos de clientes no se suben a GitHub.** `data/raw/`, `data/processed/`, `runs/` y `config/clients/` están excluidos.
 
 Cómo se calcula: [docs/methodology.md](docs/methodology.md). Decisiones: [docs/DECISIONS.md](docs/DECISIONS.md).
