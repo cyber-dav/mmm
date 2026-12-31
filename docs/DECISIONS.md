@@ -34,3 +34,6 @@
 | 2026-12-31 | Aplicación solo en el ordenador de Gema, sin internet ni contraseña (decidido por Gema) | Los datos de clientes no salen de su equipo. Para compartirla con el equipo harán falta usuarios y un servidor |
 | 2026-12-31 | Interfaz propia con `starlette`, `uvicorn` y `python-multipart` | Dependencias ligeras, licencias BSD y Apache, instaladas solo en el proyecto. Reutiliza los gráficos del informe |
 | 2026-12-31 | En la aplicación, el arrastre dura hasta 8 semanas, o 28 días si se analiza por días | Una ventana de 56 días haría el cálculo mucho más lento. Es criterio propio, sin comparar |
+| 2026-12-31 | Diseño de la aplicación según la guía «Dimension» (pedido por Gema), con CSS propio y sin librería de interfaz | Las librerías más completas exigen rehacer la aplicación en React. Las tipografías DM Sans y Geist (licencia OFL) y los iconos Lucide (licencia ISC) van incluidos, así que funciona sin conexión |
+| 2026-12-31 | Cada canal tiene su color en los gráficos, aunque la guía casi no use color | Sin color no se distinguen los canales. Los cuatro primeros colores pasan la comprobación de daltonismo sobre fondo oscuro |
+| 2026-12-31 | El informe se ve oscuro en la aplicación y se descarga claro, con el color y el logo del cliente | Se imprime y se envía mejor. Es criterio propio |

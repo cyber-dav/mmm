@@ -183,6 +183,10 @@ def _table(header: Sequence[str], rows: Sequence[Sequence[str]], kind: str = "")
     return f'<table class="{kind}"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
 
+def _colors(model: PyMCMarketingMMM) -> dict[str, int]:
+    return charts.slots([channel_name(name) for name in model.channels])
+
+
 def _contributions(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, str]:
     parts = model.contributions()
     total = float(parts["media"].sum())
@@ -196,7 +200,10 @@ def _contributions(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, s
         rows.append((name, share, " a ".join(_moneys(low, high, config))))
     return {
         "contributions_chart": charts.ranges(
-            sorted(chart, key=lambda r: -r[1]), percent, "Parte de las ventas que aporta cada canal"
+            sorted(chart, key=lambda r: -r[1]),
+            percent,
+            "Parte de las ventas que aporta cada canal",
+            colors=_colors(model),
         ),
         "contributions_table": _table(("Canal", "Parte de las ventas", "Ventas"), rows),
     }
@@ -216,7 +223,7 @@ def _returns(model: PyMCMarketingMMM) -> dict[str, str]:
             rows.append((channel_name(str(row["canal"])), value, low, high, words))
         columns.append([row[4] for row in rows])
         ordered = sorted(rows, key=lambda r: -r[1])
-        out[key] = charts.ranges(ordered, compact, title, reference=1.0)
+        out[key] = charts.ranges(ordered, compact, title, 1.0, _colors(model))
     names = [channel_name(str(row["canal"])) for row in table]
     header = ("Canal", "El siguiente euro", "De media (ROAS)")
     out["roas_table"] = _table(header, list(zip(names, *columns, strict=True)))
@@ -227,6 +234,7 @@ def _curves(config: ClientConfig, model: PyMCMarketingMMM) -> str:
     spend = model.training_spend()
     curves = model.response_curves()
     top = float(curves["maximo"].max())
+    colors = _colors(model)
     out = []
     for channel in model.channels:
         rows = curves[curves["canal"] == channel]
@@ -236,7 +244,7 @@ def _curves(config: ClientConfig, model: PyMCMarketingMMM) -> str:
         )
         now, seen = float(spend[channel].mean()), float(spend[channel].max())
         title = f"Ventas de {name} según su gasto, en {config.currency}"
-        svg = charts.curve(spent, sales, low, high, now, seen, top, compact, title)
+        svg = charts.curve(spent, sales, low, high, now, seen, top, compact, title, colors[name])
         out.append(f"<figure><h3>{escape(name)}</h3>{svg}</figure>")
     return "".join(out)
 

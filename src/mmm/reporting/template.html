@@ -6,7 +6,12 @@
 <title>$title</title>
 <style>
 :root { color-scheme: light; --brand: $color; --ink: #191919; --soft: #5f5f5f; --line: #e4e4e4;
-  --page: #ffffff; --wash: #f6f6f5; --good: #1c7c3a; --warn: #8a5a00; --bad: #b3261e; }
+  --page: #ffffff; --wash: #f6f6f5; --good: #1c7c3a; --warn: #8a5a00; --bad: #b3261e;
+  --s0: #8a8a8a; --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac;
+  --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
+.s0 { --mark: var(--s0); } .s1 { --mark: var(--s1); } .s2 { --mark: var(--s2); }
+.s3 { --mark: var(--s3); } .s4 { --mark: var(--s4); } .s5 { --mark: var(--s5); }
+.s6 { --mark: var(--s6); } .s7 { --mark: var(--s7); } .s8 { --mark: var(--s8); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
   font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
@@ -32,11 +37,11 @@ figure.wide svg { min-width: 560px; }
 .grid { stroke: var(--line); } .axis { fill: var(--soft); font-size: 12px; }
 .label, .value { fill: var(--ink); } text { paint-order: stroke; stroke: var(--page); stroke-width: 4; stroke-linejoin: round; }
 .value { font-variant-numeric: tabular-nums; }
-.range { stroke: var(--brand); stroke-width: 6; stroke-linecap: round; opacity: .35; }
-.dot { fill: var(--brand); stroke: var(--page); stroke-width: 2; }
-.line { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; }
+.range { stroke: var(--mark, var(--brand)); stroke-width: 6; stroke-linecap: round; opacity: .35; }
+.dot { fill: var(--mark, var(--brand)); stroke: var(--page); stroke-width: 2; }
+.line { fill: none; stroke: var(--mark, var(--brand)); stroke-width: 2; stroke-linejoin: round; }
 .line.ink { stroke: var(--ink); stroke-width: 1.5; } .unseen { stroke-dasharray: 5 5; }
-.band { fill: var(--brand); opacity: .15; }
+.band { fill: var(--mark, var(--brand)); opacity: .15; }
 .reference { stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .hit { fill: transparent; outline: none; } .hit:hover, .hit:focus { fill: rgba(0,0,0,.04); }
 .scroll { overflow-x: auto; }

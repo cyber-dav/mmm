@@ -3,13 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0a">
 <title>Marketing Mix</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="/static/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top"><a href="#/">Marketing Mix</a><nav id="crumb"></nav></header>
-<main id="view" aria-live="polite"></main>
+<a class="skip" href="#view">Ir al contenido</a>
+<header class="nav">
+  <a class="logo" href="#/"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="10" width="4" height="9" rx="2"/><rect x="8" y="5" width="4" height="14" rx="2"/><rect x="15" y="1" width="4" height="18" rx="2"/></svg>Marketing Mix</a>
+  <nav id="crumb" aria-label="Cliente"></nav>
+  <a class="pill" href="#/nuevo">Nuevo cliente</a>
+</header>
+<main id="view" tabindex="-1"></main>
 <div id="toast" role="alert" hidden></div>
 <div id="tip" hidden></div>
 <script type="module" src="/static/app.js"></script>

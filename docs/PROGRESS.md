@@ -249,3 +249,19 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Pendiente:** archivos de Excel (hay que guardarlos como CSV), experimentos desde la aplicación (solo por configuración) y acceso para el equipo.
 
 **Estado:** entregada, a falta de que Gema la pruebe.
+
+## Fase 8: rediseño de la aplicación (2026-12-31)
+
+**Plan:** aplicar a la aplicación la guía de estilo «Dimension» que pasó Gema.
+
+**Hecho**
+- Pantallas nuevas de inicio, datos, cálculo, resultados y presupuesto, con fondo oscuro, barra flotante y paneles redondeados.
+- Un color fijo por canal en todos los gráficos, y barras de antes y después en el presupuesto.
+- La pantalla de cálculo muestra en qué paso va.
+- El cálculo y sus cifras no cambian.
+
+**Diferencias con la guía:** colores de canal, líneas más suaves que las suyas y degradado oscurecido para que el texto blanco se lea.
+
+**Pruebas:** 179 rápidas y las dos lentas que cubren la aplicación y los comandos pasan. No se han repetido las otras lentas porque el modelo no ha cambiado; la del examen de la fase 4 sigue en rojo. `ruff` y `mypy` sin errores. Pantallas revisadas en ordenador y a 390 píxeles de ancho. **No se ha vuelto a probar en Windows.**
+
+**Estado:** entregada, a falta de la revisión de Gema.

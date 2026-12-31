@@ -1,0 +1,19 @@
+/* Values from Gema's style guide, shared by the page and the report inside it. */
+@font-face { font-family: "DM Sans"; src: url("/static/fonts/dm-sans.woff2") format("woff2");
+  font-weight: 100 1000; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/static/fonts/geist.woff2") format("woff2");
+  font-weight: 100 900; font-display: swap; }
+:root { color-scheme: dark;
+  --canvas: #0a0a0a; --graphite: #161616; --glass: rgba(212, 212, 212, .1); --white: #fff;
+  --bone: #ededed; --ash: #c2c2c2; --smoke: #b2b2b2;
+  /* The guide's hairline, thinned so that many of them together stay quiet. */
+  --edge: rgba(229, 229, 229, .4); --rule: rgba(229, 229, 229, .13);
+  --violet: linear-gradient(90deg, transparent 0 20%, rgba(107, 98, 242, .565) 50%, transparent 80%);
+  --body: "DM Sans", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --head: "Geist", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  /* Channels need colours of their own; these can be told apart with colour blindness. */
+  --s0: #8f8f8f; --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b;
+  --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; }
+.s0 { --mark: var(--s0); } .s1 { --mark: var(--s1); } .s2 { --mark: var(--s2); }
+.s3 { --mark: var(--s3); } .s4 { --mark: var(--s4); } .s5 { --mark: var(--s5); }
+.s6 { --mark: var(--s6); } .s7 { --mark: var(--s7); } .s8 { --mark: var(--s8); }

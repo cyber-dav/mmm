@@ -22,7 +22,7 @@ from starlette.staticfiles import StaticFiles
 
 from mmm.ingest.build import Dataset
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
-from mmm.reporting.charts import fit_lines
+from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
 from mmm.web.forms import ClientForm, FormError
 from mmm.web.jobs import CANCEL, read_job, start_job
@@ -210,7 +210,9 @@ class Api:
             (media_column(name, SPEND), f"Gasto en {channel_name(name)}", "gasto")
             for name in config.channel_names
         ]
+        colors = slots([media_column(name, SPEND) for name in config.channel_names])
         for column, title, label in columns:
+            look = (720, None) if column == SALES else (440, colors[column])
             if column in table and table[column].notna().all() and len(table) > 1:
                 values = table[column].to_numpy(dtype=float)
                 svg = fit_lines(
@@ -221,7 +223,7 @@ class Api:
                     compact,
                     title,
                     label,
-                    720 if column == SALES else 440,
+                    *look,
                 )
                 total = money(float(values.sum()), form.currency)
                 charts.append({"title": title, "total": total, "svg": svg})
@@ -287,7 +289,10 @@ class Api:
         if "download" in request.query_params:
             day = run.metadata["created"][:10]
             return FileResponse(path, filename=f"informe-{client}-{day}.html")
-        return HTMLResponse(path.read_text(encoding="utf-8"))
+        # The client's report is light, to print or send. Here it wears the look of the page.
+        text = path.read_text(encoding="utf-8")
+        look = '<link rel="stylesheet" href="/static/report.css"></head>'
+        return HTMLResponse(text.replace("</head>", look, 1))
 
     def budget_options(self, client: str, run: str) -> dict[str, Any]:
         """Usual spend of each channel, to fill in the form."""
@@ -359,8 +364,10 @@ class Api:
                 "after": money(row["gasto_nuevo"], currency),
                 "low": money(row["cambio_minimo"], currency),
                 "high": money(row["cambio_maximo"], currency),
+                "slot": i + 1 if i < 8 else 0,
+                "amounts": [row["gasto_actual"], row["gasto_nuevo"]],
             }
-            for row in result.channels.to_dict("records")
+            for i, row in enumerate(result.channels.to_dict("records"))
         ]
         return out | {
             "low": money(low, currency),

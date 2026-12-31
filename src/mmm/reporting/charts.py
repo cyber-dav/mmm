@@ -34,7 +34,18 @@ def _tip(shape: str, text: str) -> str:
     return shape.replace("/>", f' class="hit" tabindex="0" data-tip="{escape(text)}"/>', 1)
 
 
-def ranges(rows: Sequence[Row], fmt: Format, title: str, reference: float | None = None) -> str:
+def slots(names: Sequence[str]) -> dict[str, int]:
+    """Colour of each channel, always the same one. Beyond eight they share a neutral one."""
+    return {name: i + 1 if i < 8 else 0 for i, name in enumerate(names)}
+
+
+def ranges(
+    rows: Sequence[Row],
+    fmt: Format,
+    title: str,
+    reference: float | None = None,
+    colors: dict[str, int] | None = None,
+) -> str:
     """Horizontal ranges, each with a dot in the most likely value.
 
     Args:
@@ -42,6 +53,7 @@ def ranges(rows: Sequence[Row], fmt: Format, title: str, reference: float | None
         fmt: Format of the axis values.
         title: Description for screen readers.
         reference: Position of a dashed line.
+        colors: Colour slot of each label.
     """
     width, left, right, band, top = 720, 170, 150, 44, 10
     ticks = nice_ticks(max(row[3] for row in rows))
@@ -69,8 +81,9 @@ def ranges(rows: Sequence[Row], fmt: Format, title: str, reference: float | None
         y = top + band * i + band / 2
         out.append(f'<text class="label" x="{left - 14}" y="{y + 5}" text-anchor="end">')
         out.append(f"{escape(label)}</text>")
+        out.append(f'<g class="s{(colors or {}).get(label, "")}">')
         out.append(f'<line class="range" x1="{x(low):.1f}" x2="{x(high):.1f}" y1="{y}" y2="{y}"/>')
-        out.append(f'<circle class="dot" cx="{x(value):.1f}" cy="{y}" r="5"/>')
+        out.append(f'<circle class="dot" cx="{x(value):.1f}" cy="{y}" r="5"/></g>')
         out.append(f'<text class="value" x="{x(high) + 12:.1f}" y="{y + 5}">{escape(words)}</text>')
         area = f'<rect x="{left}" y="{y - band / 2}" width="{plot}" height="{band}"/>'
         out.append(_tip(area, f"{label}: {words}"))
@@ -87,6 +100,7 @@ def curve(
     top: float,
     fmt: Format,
     title: str,
+    slot: int | None = None,
 ) -> str:
     """Response curve with its range, fading where the spend was never seen."""
     width, height, left, right, above, below = 340, 230, 58, 16, 14, 40
@@ -117,6 +131,7 @@ def curve(
         )
     everything = np.ones(len(spend), dtype=bool)
     back = " ".join(reversed(path(low, everything).split(" ")))
+    out.append(f'<g class="s{"" if slot is None else slot}">')
     out.append(f'<polygon class="band" points="{path(high, everything)} {back}"/>')
     known = spend <= seen
     out.append(f'<polyline class="line" points="{path(sales, known)}"/>')
@@ -126,7 +141,7 @@ def curve(
         out.append(f'<polyline class="line unseen" points="{path(sales, beyond)}"/>')
     out.append(
         f'<circle class="dot" cx="{x(now):.1f}" '
-        f'cy="{y(float(np.interp(now, spend, sales))):.1f}" r="5"/>'
+        f'cy="{y(float(np.interp(now, spend, sales))):.1f}" r="5"/></g>'
     )
     half = (x(spend[1]) - x(spend[0])) / 2
     for i, amount in enumerate(spend):
@@ -151,6 +166,7 @@ def fit_lines(
     title: str,
     label: str = "ventas",
     width: int = 720,
+    slot: int | None = None,
 ) -> str:
     """Values over time, on top of the range that the model expected if there is one."""
     height, left, right, above, below = 260 if width > 500 else 200, 64, 16, 14, 28
@@ -174,7 +190,10 @@ def fit_lines(
         lower = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(low)]
         out.append(f'<polygon class="band" points="{" ".join(upper + lower[::-1])}"/>')
     points = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(real))
-    out.append(f'<polyline class="line ink" points="{points}"/>')
+    out.append(
+        f'<g class="s{"" if slot is None else slot}">'
+        f'<polyline class="line ink" points="{points}"/></g>'
+    )
     half = (x(1) - x(0)) / 2
     for i, date in enumerate(dates):
         area = (

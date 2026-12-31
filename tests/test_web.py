@@ -175,7 +175,13 @@ def test_quick_calculation_from_the_page(web: TestClient) -> None:
     state = wait(web, client, "done")
     path = f"/api/clients/{client}/runs/{state['runs'][0]['id']}"
     assert "No entregar al cliente" in web.get(f"{path}/report").text
-    assert "attachment" in web.get(f"{path}/report?download=1").headers["content-disposition"]
+    # The dark look is only for the page: the file for the client stays light.
+    look = "/static/report.css"
+    assert look in web.get(f"{path}/report").text
+    assert web.get(look).status_code == 200
+    download = web.get(f"{path}/report?download=1")
+    assert "attachment" in download.headers["content-disposition"]
+    assert look not in download.text
     options = web.get(f"{path}/budget").json()
     assert options["blockers"]
     plan = {channel["channel"]: channel["usual"] for channel in options["channels"]}

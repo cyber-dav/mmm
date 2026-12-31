@@ -1,0 +1,18 @@
+/* The client's report when it is seen inside the application. */
+@import url("/static/tokens.css");
+:root { --ink: var(--bone); --soft: var(--smoke); --line: var(--rule); --page: #0a0a0a;
+  --wash: var(--glass); --good: var(--bone); --warn: var(--bone); --bad: var(--bone); }
+html { background: transparent; }
+body { background: var(--canvas); font-family: var(--body); }
+main { max-width: 1000px; margin: 0; padding: 8px 0 48px; }
+header { border-bottom: 0; }
+h1, h2 { font-family: var(--head); font-weight: 500; }
+h1 { font-size: 36px; } h2 { font-size: 24px; margin-top: 64px; } h3 { font-weight: 500; }
+.status { border-radius: 24px; padding: 24px 28px; }
+.status strong { font-weight: 500; font-size: 18px; } .status ul:empty { display: none; }
+strong { font-weight: 600; }
+svg { font-family: var(--body); }
+.line.ink { stroke: var(--bone); } .range { opacity: .5; } .band { opacity: .2; }
+.hit:hover, .hit:focus { fill: rgba(255, 255, 255, .06); }
+#tip { background: var(--white); color: #161616; border-radius: 10px; }
+th { font-weight: 500; }
