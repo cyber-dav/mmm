@@ -33,7 +33,7 @@ const QUESTIONS = {
   stock: ["¿Se agotó algún producto importante?", "Si no lo apuntas, el modelo puede atribuir esa bajada a un canal que no tuvo la culpa.", true],
   promociones: ["¿Hubo promociones que no estén en el archivo?", "Lo que vende un descuento no debe contar como mérito de los anuncios.", true],
   pedidos: ["¿Hubo pedidos fuera de lo normal, como ventas al por mayor?", "Una sola semana muy alta puede cambiar el resultado de un canal.", true],
-  presupuesto: ["¿Subes el presupuesto cuando esperas vender más?", "Entonces es más difícil saber qué ventas trajo el anuncio y cuáles habrían llegado igual."],
+  presupuesto: ["¿Subes el presupuesto cuando esperas vender más?", "Entonces es más difícil saber qué ventas trajo el anuncio y cuáles habrían llegado igual. Si contestas que sí, el cálculo lo tiene en cuenta."],
   iva: ["¿Las ventas llevan IVA?", "No impide calcular, pero el ROAS sale más alto."],
   devoluciones: ["¿Están ya descontadas las devoluciones?", "Si no, el ROAS cuenta ventas que luego se devolvieron."],
   paises: ["¿Todas las ventas son de países donde te anuncias?", "Las de otros países no dependen de estos anuncios."],
