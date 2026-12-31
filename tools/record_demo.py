@@ -25,7 +25,7 @@ from mmm.web.app import create_app
 from mmm.web.forms import MARKS, NOTES, TOPICS
 
 sys.path.insert(0, str(Path(__file__).parent))
-from demo_zones import TEST, zone_files  # noqa: E402
+from demo_zones import TEST, zone_files
 
 OUT = Path(__file__).parent / "demo" / "data.json"
 NAME = "Tienda inventada"
@@ -307,4 +307,4 @@ def save(folder: Path) -> None:
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "save": save, "follow": lambda f: follow(Page(f), page_client(f))}[sys.argv[1]](Path(sys.argv[2]))
+    {"prepare": prepare, "save": save}[sys.argv[1]](Path(sys.argv[2]))

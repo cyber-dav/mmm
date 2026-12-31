@@ -18,6 +18,7 @@ const { fetch, location } = await (async () => {
   const start = () => {
     const shop = finished();
     shop.checked = marked(shop.form);
+    Object.assign(shop, { plans: copy(data.plans), tests: copy(data.zones.tests) });
     return { shops: { [SHOP]: shop }, hash: "#/" };
   };
 
@@ -28,8 +29,13 @@ const { fetch, location } = await (async () => {
     : hot?.data;
   const memory = kept?.shops ? kept : start();
   // What was kept may come from a version with fewer questions.
-  const later = { channels: [], answers: {}, margin: null, experiments: [] };
-  for (const shop of Object.values(memory.shops)) shop.form = { ...copy(later), ...shop.form };
+  const later = { channels: [], answers: {}, margin: null, experiments: [], extras: {} };
+  for (const shop of Object.values(memory.shops)) {
+    shop.form = { ...copy(later), ...shop.form };
+    for (const source of Object.values(shop.form.sources)) source.regions ??= [];
+    shop.plans ??= [];
+    shop.tests ??= [];
+  }
   hot?.snapshot?.(() => memory);
 
   // Addresses stay inside the page: the one of an artifact cannot hold them.
@@ -89,19 +95,15 @@ const { fetch, location } = await (async () => {
       const change = after.map((value, i) => value - before[i]);
       change.forEach((value, i) => { total[i] += value; });
       const [low, high] = interval(change);
-      return { name: NAMES[name], before: money(usual[j]), after: money(plan[j]), low: money(low), high: money(high),
+      return { channel: name, change: [low, high], name: NAMES[name], before: money(usual[j]), after: money(plan[j]), low: money(low), high: money(high),
         slot: j + 1, amounts: [usual[j], plan[j]] };
     });
     const [low, high] = interval(total);
     const reasons = [];
-    let verdict = "recomendado";
-    if (high < 0) {
-      verdict = "desaconsejado";
-      reasons.push("Todo el rango es negativo: lo más probable es que venda menos");
-    } else if (low <= 0) {
-      verdict = "no concluyente";
-      reasons.push("El rango de la mejora incluye el cero: con estos datos no se puede asegurar que venda más");
-    }
+    // Selling less can earn more, so profit decides.
+    const extra = sum(plan) - sum(usual);
+    const profit = [low, high].map((value) => value * data.form.margin - extra);
+    const verdict = profit[0] > 0 ? "recomendado" : profit[1] < 0 ? "desaconsejado" : "no concluyente";
     const beyond = curve.channels.filter((_, j) => plan[j] > curve.highest[j]);
     if (beyond.length) reasons.push(`Gasto nunca visto en ${beyond.join(", ")}: el resultado es una suposición`);
     if (held.length) reasons.push(`${held.map((name) => NAMES[name]).join(", ")} no sube de lo habitual: el modelo suele darle ventas que habrían llegado igual. Hace falta un experimento para subirlo`);
@@ -110,8 +112,8 @@ const { fetch, location } = await (async () => {
     if (google(plan) > google(usual) * 1.01) {
       reasons.push("El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de más. Compáralo con el cálculo propio de Google antes de mover dinero");
     }
-    const probability = `${Math.round(100 * total.filter((value) => value > 0).length / count)} %`;
-    return { verdict, reasons, low: money(low), high: money(high), probability, channels };
+    const chance = total.filter((value) => value > 0).length / count;
+    return { verdict, reasons, low: money(low), high: money(high), probability: `${Math.round(100 * chance)} %`, chance, sales: [low, high], profit, channels };
   }
 
   const checked = (value) => {
@@ -203,7 +205,7 @@ const { fetch, location } = await (async () => {
   const plain = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const blank = (client, name, country, currency) => ({ form: { client, name, color: "#257de0", country, currency,
-    frequency: "weekly", sales: null, sources: {}, commercial_dates: [], channels: [], answers: {}, margin: null, experiments: [] }, logo: false, checked: null, job: null, runs: [] });
+    frequency: "weekly", sales: null, sources: {}, commercial_dates: [], channels: [], answers: {}, margin: null, experiments: [], extras: {} }, logo: false, checked: null, job: null, runs: [], plans: [], tests: [] });
 
   function create({ name, country, currency, channels }) {
     const client = plain(name);
@@ -232,12 +234,24 @@ const { fetch, location } = await (async () => {
       Object.assign(form.sources[kind.slice(5)], { exchange_rate_file: "cambio", exchange_rate_original: "cambio.csv" });
     } else if (kind.startsWith("more-")) {
       (form.sources[kind.slice(5)].more ??= []).push({ file: "parte", original: "segunda parte.csv" });
+    } else if (kind.startsWith("extra-")) {
+      form.extras[kind.slice(6)] = copy(data.form.extras[kind.slice(6)]) ?? invent(kind.slice(6));
+    } else if (kind.startsWith("part-")) {
+      form.extras[kind.slice(5)].more.push({ file: "parte", original: "segunda parte.csv" });
+    } else if (kind.startsWith("regions-")) {
+      form.sources[kind.slice(8)].regions.push({ file: "zonas", original: "informe por región.csv" });
     } else {
       const fresh = copy(data.form.sources[kind]);
       form.sources[kind] = { ...fresh, rules: form.sources[kind]?.rules ?? fresh.rules };
     }
     if (["sales", "meta_ads", "google_ads"].includes(kind)) tidy(form);
     return show(client);
+  }
+
+  // A file that the invented shop does not have.
+  function invent(kind) {
+    const columns = Object.entries(data.extra_kinds[kind]).slice(0, 3).map(([role, name]) => ({ column: name, role }));
+    return { file: "inventado", original: "inventado.csv", more: [], columns, samples: {}, decimal: null, date_format: null };
   }
 
   // The channels that the model tells apart, with their names.
@@ -283,7 +297,7 @@ const { fetch, location } = await (async () => {
     if (!shop) throw new Problem(`No existe el cliente «${client}»`);
     advance(shop);
     const google = shop.form.sources.google_ads;
-    return copy({ form: shop.form, suggested: google && !google.rules.length ? data.suggested : [], measured: measured(shop.form), has_logo: shop.logo,
+    return copy({ form: shop.form, suggested: google && !google.rules.length ? data.suggested : [], measured: measured(shop.form), extra_kinds: data.extra_kinds, has_logo: shop.logo,
       checked: shop.checked === marked(shop.form), job: shop.job, runs: shop.runs });
   }
 
@@ -350,15 +364,80 @@ const { fetch, location } = await (async () => {
     return {};
   }
 
+  // What the calculation says. The address of each analysis is the one of this page.
+  function results(shop, run) {
+    const found = shop.runs.find((item) => item.id === run);
+    if (!found) throw new Problem("No existe ese análisis");
+    return { ...recorded(run).results, id: run, created: found.created };
+  }
+
+  function period(run, first, last) {
+    const { periods, results: { channels } } = recorded(run);
+    const [sold, ...rest] = periods[`${first.slice(0, 7)} ${last.slice(0, 7)}`];
+    const range = (at) => ({ mid: rest[at], low: rest[at + 1], high: rest[at + 2] });
+    return { sales: sold, base: range(0), ads: range(3), channels: Object.fromEntries(channels.map((c, i) => [c.channel, { ...range(6 + 4 * i), spend: rest[9 + 4 * i] }])) };
+  }
+
+  // Plans
+
+  function plans(shop, method, id, last, body) {
+    const item = shop.plans.find((plan) => plan.id === id);
+    if (last === "progress") return progress(shop, item);
+    if (method === "POST") {
+      if (!body.name.trim()) throw new Problem("Pon un nombre al plan");
+      if (body.run.startsWith(MARK.quick)) throw new Problem("Este análisis no permite decidir un reparto");
+      const found = whatIf(body);
+      const each = (at) => Object.fromEntries(found.channels.map((c) => [c.channel, c.amounts[at]]));
+      shop.plans.unshift({ id: String(Date.now()), name: body.name.trim().slice(0, 80), created: now(), run: body.run, spend: each(1), usual: each(0), sales: found.sales, profit: found.profit, start: null });
+    } else if (method === "PUT") item.start = body.start || null;
+    else if (method === "DELETE") shop.plans = shop.plans.filter((plan) => plan.id !== id);
+    return copy(shop.plans);
+  }
+
+  function progress(shop, plan) {
+    const example = data.plans.find((item) => item.id === plan.id);
+    if (example && example.start === plan.start) return data.progress;
+    return { ...data.progress, state: "sin datos", dates: [], sales: [], expected: [], total: null, effect: null };
+  }
+
+  // Tests by zone
+
+  function zones(shop, method, part, id, last, body) {
+    if (!shop.form.extras.regions || shop.checked !== marked(shop.form)) {
+      if (method === "GET") return { zones: [], tests: copy(shop.tests), names: measured(shop.form) };
+      throw new Problem("Faltan las ventas por zona. Súbelas en Datos y pulsa Revisar");
+    }
+    const all = () => ({ ...copy(data.zones), tests: copy(shop.tests) });
+    if (method === "GET") return all();
+    if (part === "propose") {
+      const found = data.proposals[`${body.channel} ${body.design}`];
+      if (found.error) throw new Problem(found.error);
+      if (body.excluded?.length) throw new Problem("Dejar zonas fuera obliga a repetir la búsqueda, y esta versión de prueba no calcula. En la aplicación de tu ordenador, sí.");
+      return copy(found);
+    }
+    const test = shop.tests.find((item) => item.id === id);
+    if (method === "DELETE") shop.tests = shop.tests.filter((item) => item !== test);
+    else if (last === "measure") {
+      const known = data.zones.tests[0];
+      const same = ["channel", "design", "start", "end"].every((name) => test[name] === known[name]) && String(test.changed) === String(known.changed);
+      if (test.end > data.zones.last) throw new Problem("Todavía no han llegado los datos de esas fechas. Sube los archivos nuevos en Datos y pulsa Revisar");
+      if (!same) throw new Problem("Esta versión de prueba no calcula: solo trae medida la prueba de Meta de ejemplo. En la aplicación de tu ordenador, sí.");
+      test.result = copy(known.result);
+    } else if (last === "use") test.used = true;
+    else shop.tests.unshift({ id: String(Date.now()), created: now(), channel: body.channel, design: body.design, changed: body.changed, excluded: body.excluded ?? [], start: body.start, end: body.end, result: null, used: false });
+    return all();
+  }
+
   const recorded = (run) => data.runs[run.startsWith(MARK.quick) ? "quick" : "full"];
 
   function answer(method, path, body) {
     if (path === "/api/demo") return example();
-    const [client, part, item, last] = path.split("/").slice(3).map(decodeURIComponent);
+    if (path === "/api/me") return {};
+    const [client, part, item, last, ...rest] = path.split("/").slice(3).map(decodeURIComponent);
     if (!client) {
       return method === "POST" ? create(body) : Object.keys(memory.shops).map((id) => {
         const state = show(id);
-        return { client: id, name: state.form.name, checked: state.checked, job: state.job, runs: state.runs };
+        return { client: id, name: state.form.name, checked: state.checked, job: state.job, runs: state.runs, summary: state.runs.some((run) => !run.draft) ? data.summary : null };
       });
     }
     const shop = memory.shops[client];
@@ -377,6 +456,14 @@ const { fetch, location } = await (async () => {
       shop.job = { ...shop.job, state: "cancelled" };
       return {};
     }
+    if (part === "plans") return plans(shop, method, item, last, body);
+    if (part === "zones") return zones(shop, method, item, last, rest[0], body);
+    if (part === "connections") {
+      if (method === "GET") return { shopify: {}, google_ads: {}, meta_ads: {}, running: false };
+      throw new Problem("Esta versión de prueba no se conecta con ninguna cuenta. En la aplicación de tu ordenador, sí.");
+    }
+    if (last === "results") return results(shop, item);
+    if (last === "period") return period(item, ...rest);
     if (last === "what-if") return whatIf(body);
     return method === "GET" ? recorded(item).budget : bestSplit(body);
   }
@@ -406,8 +493,10 @@ const { fetch, location } = await (async () => {
     const shop = memory.shops[decodeURIComponent(client)];
     const saver = await Promise.race([window.claude?.use?.("downloads"), new Promise((done) => setTimeout(done, 3000))]);
     if (!saver) return say("Aquí no se puede descargar. En la aplicación de tu ordenador, sí.");
-    const html = recorded(run).report.replace(/<link rel="stylesheet"[^>]*>/, "");
-    try { await saver.save({ filename: `informe-${shop.form.client}.html`, data: html }); } catch { say("No se ha descargado el informe."); }
+    const file = path.includes("/tables")
+      ? { filename: `tablas-${shop.form.client}.xlsx`, data: new Blob([Uint8Array.from(atob(recorded(run).tables), (c) => c.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) }
+      : { filename: `informe-${shop.form.client}.html`, data: recorded(run).report.replace(/<link rel="stylesheet"[^>]*>/, "") };
+    try { await saver.save(file); } catch { say("No se ha descargado el archivo."); }
   }
 
   // No file is ever opened here: choosing one loads the invented one.
@@ -465,7 +554,7 @@ const { fetch, location } = await (async () => {
   document.getElementById("full").addEventListener("click", () => {
     memory.shops = start().shops;
     memory.hash = "";
-    location.hash = `#/cliente/${SHOP}/resultados`;
+    location.hash = `#/cliente/${SHOP}/resumen`;
   });
   return { fetch, location };
 })();

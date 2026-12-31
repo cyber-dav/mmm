@@ -1,9 +1,11 @@
 """Advice in words, the same ones in the report and in the application."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from mmm.config import ClientConfig
-from mmm.optimization.advice import Advice, ChannelAdvice
+from mmm.optimization.advice import FIRST_STEP, Advice, ChannelAdvice
 from mmm.optimization.experiments import ERROR
 from mmm.reporting.formats import channel_name, money, number, percent
 
@@ -93,8 +95,16 @@ def phrases(config: ClientConfig, c: ChannelAdvice, needed: float | None) -> Phr
     return Phrases(title, how, certainty, why)
 
 
-def headline(config: ClientConfig, given: Advice) -> list[str]:
-    """The decision about the whole budget, in one or two sentences."""
+def headline(
+    config: ClientConfig, given: Advice, total: Mapping[str, Any] | None = None
+) -> list[str]:
+    """The decision about the whole budget, in one or two sentences.
+
+    Args:
+        config: Configuration of the client.
+        given: Advice by channel, which goes first.
+        total: Advice on the total, as ``TotalBudget.to_dict``, for when no channel stands out.
+    """
     if given.blockers:
         return [
             "No muevas el presupuesto con este análisis.",
@@ -102,6 +112,15 @@ def headline(config: ClientConfig, given: Advice) -> list[str]:
         ]
     usual, step = given.total
     amounts = [money(x, config.currency) for x in (usual, step)]
+    if total and total["verdict"] == "gastar_menos" and step >= usual * 0.99:
+        first = max(total["best"], usual * (1 - FIRST_STEP))
+        return [
+            f"Gasta menos en total: de {amounts[0]} a {money(first, config.currency)} por "
+            f"{unit(config)}.",
+            "Ningún canal pierde dinero con claridad por sí solo, pero todos juntos sí gastan de "
+            "más. En Presupuesto está el reparto. Solo cuenta la primera compra: si tus clientes "
+            "repiten, puedes gastar algo más.",
+        ]
     if all(c.step == c.usual for c in given.channels):
         return [
             "Mantén el reparto actual.",
@@ -111,7 +130,8 @@ def headline(config: ClientConfig, given: Advice) -> list[str]:
         return [
             f"Gasta menos en total: de {amounts[0]} a {amounts[1]} por {unit(config)}.",
             "Hay canales donde lo último que gastas trae menos de lo que cuesta con tu margen. "
-            "Quítalo de ahí y no lo pongas en otro sitio hasta saber dónde gana dinero.",
+            "Quítalo de ahí y no lo pongas en otro sitio hasta saber dónde gana dinero. Solo "
+            "cuenta la primera compra de cada cliente.",
         ]
     if step > usual * 1.01:
         return [

@@ -72,7 +72,7 @@ def build_report(run: Run) -> str:
         "color": config.brand.color,
         "logo": _logo(config.brand.logo),
         "status": _status(checks),
-        "advice": _advice(config, advice(run, model)),
+        "advice": _advice(config, advice(run, model), run.total()),
         "summary": _summary(run, config, model, budget),
         **_contributions(config, model),
         **_returns(config, model),
@@ -132,9 +132,9 @@ def _status(checks: list[Check]) -> str:
     return f'<div class="status {kind}"><strong>{title}</strong>{text}<ul>{reasons}</ul></div>'
 
 
-def _advice(config: ClientConfig, given: Advice) -> str:
+def _advice(config: ClientConfig, given: Advice, total: dict[str, Any] | None) -> str:
     """What to do now, before any chart."""
-    first, rest = headline(config, given)
+    first, rest = headline(config, given, total)
     out = f"<h2>Qué hacer ahora</h2><p><strong>{first}</strong> {rest}</p>"
     if given.blockers:
         return out

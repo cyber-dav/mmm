@@ -428,7 +428,7 @@ async function testsPage(state, body) {
     };
     draw();
   });
-  if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, state.form.currency, again)));
+  if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, data, again)));
   parts.push(...[card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
     h("div", { className: "fields" }, field("Canal", select(all, ask.channel, (value) => { ask.channel = value; })), field("Qué hacer", select({ apagar: "Apagarlo en unas zonas", subir_y_bajar: "Bajarlo en unas y subirlo en otras" }, ask.design, (value) => { ask.design = value; }))),
     h("details", {}, h("summary", {}, "Dejar zonas fuera de la prueba"), h("p", { className: "soft small" }, "Marca las que no quieras tocar ni usar para comparar, como la zona donde más vendes."), h("div", { className: "chips" }, zones.zones.map((item) => {
@@ -438,7 +438,7 @@ async function testsPage(state, body) {
   body.replaceChildren(...parts.flat().filter(Boolean));
 }
 
-function keptTest(state, zones, test, currency, again) {
+function keptTest(state, zones, test, { currency, coin }, again) {
   const path = `${base(state)}/zones/tests/${test.id}`;
   const act = (method, end = "") => busy(async () => { await api(method, path + end); await again(); });
   const { result } = test;
@@ -449,7 +449,7 @@ function keptTest(state, zones, test, currency, again) {
     const [mean, low, high] = result.roas;
     const labels = result.weekly.map((item) => day(item.fecha));
     const sure = result.change[2] < 0 || result.change[1] > 0;
-    return [notice(mean === null ? "warn" : sure ? "good" : "warn", mean === null ? "La prueba no mide nada: el gasto apenas cambió" : sure ? `Cada ${money(1, currency)} gastado en ${name} trae entre ${one(low)} y ${one(high)} en ventas` : `No está claro que ${name} venda algo en esas zonas`,
+    return [notice(mean === null ? "warn" : sure ? "good" : "warn", mean === null ? "La prueba no mide nada: el gasto apenas cambió" : sure ? `Cada ${coin} gastado en ${name} trae entre ${one(low)} y ${one(high)} en ventas` : `No está claro que ${name} venda algo en esas zonas`,
       h("p", {}, `En esas zonas se vendieron ${cash(result.sales)} y sin el cambio se habrían vendido unos ${cash(result.expected)}. La diferencia está entre ${cash(result.change[1])} y ${cash(result.change[2])}.`), result.notes.length ? list(result.notes) : null),
     lines({ labels, real: result.weekly.map((item) => item.ventas), low: null, high: null, extra: result.weekly.map((item) => item.ventas_esperadas), mark: result.weekly.findIndex((item) => item.prueba), format: short, name: "Ventas de las zonas de la prueba y lo que habrían vendido sin ella",
       tips: labels.map((text, i) => `${text}\nVentas: ${cash(result.weekly[i].ventas)}\nSin el cambio: ${cash(result.weekly[i].ventas_esperadas)}`) }),

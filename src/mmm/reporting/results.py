@@ -63,7 +63,8 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
     curves = model.steady_draws(CURVE[:, None] * spend.max().to_numpy())
     expected = model.fitted_values()
     total = media.sum(axis=(1, 2))
-    whole, google = headline(config, given), _google(run)
+    shop = shop_facts(run, model)
+    whole, google = headline(config, given, shop["budget"]), _google(run)
     channels = []
     for j, (name, c) in enumerate(zip(model.channels, known, strict=True)):
         says = phrases(config, c, given.break_even)
@@ -156,7 +157,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         },
         "months": _months(dates, sales, spend, media),
         "google": google,
-        "shop": shop_facts(run, model),
+        "shop": shop,
         "channels": channels,
     }
 

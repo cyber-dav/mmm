@@ -4,8 +4,8 @@ import { money, percent, span, short, track, reach, stack, gains, number } from 
 import { table, tableOf, named, month } from "./screens.js";
 
 const TOTALS = {
-  gastar_menos: ["good", (b, cash, unit) => [`Gasta menos en total: entre ${cash(b.low)} y ${cash(b.high)} por ${unit}`, "Con ese gasto se gana más dinero en todos los cálculos que se han hecho. Baja poco a poco y mira el Seguimiento."]],
-  gastar_mas: ["good", (b, cash, unit) => [`Hay sitio para gastar más: entre ${cash(b.low)} y ${cash(b.high)} por ${unit}`, "Se ganaría más dinero que hoy. Sube poco a poco y comprueba las ventas a las cuatro semanas."]],
+  gastar_menos: ["good", (b, cash, unit) => [`Gasta menos en total: entre ${cash(b.low)} y ${cash(b.high)} por ${unit}`, "Se ganaría más dinero que hoy. Baja como mucho un 20 % de una vez y mira el Seguimiento. En nuestros ensayos con tiendas inventadas, este consejo acertó 54 de 56 veces."]],
+  gastar_mas: ["warn", (b, cash, unit) => [`Puede haber sitio para gastar más: entre ${cash(b.low)} y ${cash(b.high)} por ${unit}`, "Hazlo como prueba: sube como mucho un 20 % y mira las ventas a las cuatro semanas. En nuestros ensayos este consejo falló a menudo."]],
   mantener: ["good", () => ["Quédate con el gasto total de hoy", "Tanto gastar más como gastar menos haría ganar menos dinero."]],
   "no concluyente": ["warn", () => ["No está claro si conviene gastar más o menos en total", null]],
   bloqueado: ["bad", () => ["Este análisis no permite decirlo", null]],

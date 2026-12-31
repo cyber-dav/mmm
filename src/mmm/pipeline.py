@@ -38,6 +38,7 @@ from mmm.runs import (
     GOOGLE,
     OTHER_WAY,
     SENSITIVITY,
+    TOTAL,
     ZONE_PANEL,
     Run,
 )
@@ -134,7 +135,7 @@ def total_run(run: Run) -> TotalBudget | None:
     tested = {experiment.channel for experiment in config.experiments}
     held = {*unproven(config), *(set(weak_channels(ways[0])) - tested)}
     result = total_budget(ways, config.margin, held=held, blockers=run.blockers())
-    run.write_json("total.json", result.to_dict())
+    run.write_json(TOTAL, result.to_dict())
     return result
 
 
@@ -218,6 +219,8 @@ def google_warning(run: Run, result: Comparison) -> list[str]:
 
 def write_report(run: Run) -> Path:
     """Write the client report inside the run."""
+    if run.total() is None and not run.blockers():
+        total_run(run)
     path = run.folder / "report.html"
     path.write_text(build_report(run), encoding="utf-8")
     return path

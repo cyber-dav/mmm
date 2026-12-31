@@ -420,3 +420,21 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - Los títulos en español de los informes nuevos de Shopify, Klaviyo y los informes por región no se han comprobado con archivos reales.
 - No hay segundo paso al entrar. La versión en línea no ha pasado una revisión de seguridad externa.
 - El cifrado de claves de Windows no se ha probado en un Windows.
+
+## Plataforma completa: pantallas, planes, pruebas y Excel (2026-12-31)
+
+**Plan:** aplicar las nueve mejoras del informe de carencias, aprobadas por Gema («Hazlo todo»). Esta sección cubre las pantallas y su unión con los datos y los cálculos nuevos.
+
+**Hecho**
+- Consejos: bajar solo donde casi seguro se pierde dinero; subir, siempre como prueba. Un canal que no se puede medir nunca sube.
+- `reporting/cards.py`: cada cifra abre una ficha con qué significa, qué hacer, qué seguridad tiene, de dónde sale y qué la aclararía. Los 20 puntos son resultados igual de posibles.
+- Pantallas: Resumen, Presupuesto con barras y gasto total, Pruebas por zonas, Seguimiento, Ventas por mes y origen, Canales con la curva, e Informe.
+- Planes: se guardan, se comparan y se empiezan. El Seguimiento dice si el gasto fue el del plan y si las ventas van como se esperaba.
+- Pruebas por zonas: propone zonas y fechas, avisa si no mediría nada, mide el resultado y lo pasa al siguiente cálculo.
+- Tablas en Excel (`reporting/excel.py`), comparación entre análisis y lista de clientes con su decisión y sus dudas.
+- Archivos nuevos y conexiones, dentro del paso Archivos.
+
+**Límites**
+- El Seguimiento dice si las ventas entran en lo esperado, no que el plan sea la causa. Avisa cuando el cambio es demasiado pequeño para verse.
+- El rango del gasto real y el del plan suponen que todo lo demás sigue igual.
+- Las conexiones y los archivos nuevos siguen sin probarse con cuentas y archivos reales.
