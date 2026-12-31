@@ -3,11 +3,15 @@
 NAMES = {
     "meta_ads": "Meta",
     "google_ads": "Google",
+    "google_marca": "Google de marca",
+    "google_generica": "Google genérico",
+    "demand_gen": "Demand Gen",
     "youtube": "YouTube",
     "tiktok": "TikTok",
     "amazon_dsp": "Amazon DSP",
     "black_friday": "Black Friday",
     "promocion": "Promoción",
+    "sin_stock": "Falta de stock",
     "organico_visitas": "Visitas orgánicas",
     "base": "Sin publicidad de pago",
 }

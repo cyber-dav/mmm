@@ -8,7 +8,8 @@ import yaml
 from typer.testing import CliRunner
 
 from mmm.cli import app
-from mmm.config import ClientConfig
+from mmm.config import ClientConfig, load_config, save_config
+from mmm.features.design import Design
 from mmm.ingest.build import build_dataset
 from mmm.ingest.schema import DataError
 from mmm.ingest.validation import Issue, validate
@@ -227,3 +228,17 @@ def test_campaigns_left_out_on_purpose_are_accepted_with_a_warning(tmp_path: Pat
         build_dataset(config(sources=[source]), tmp_path)
     data = build_dataset(config(sources=[{**source, "partial": True}]), tmp_path)
     assert "partial_export" in codes(data.issues)
+
+
+def test_commercial_dates_and_stock_reach_the_model(tmp_path: Path) -> None:
+    folder = write_client(tmp_path)
+    sales = pd.read_csv(folder / "ventas.csv").assign(sin_stock=[0.0] * 14 + [0.5] * 7)
+    sales.to_csv(folder / "ventas.csv", index=False)
+    week = {"name": "amor_y_amistad", "periods": [{"start": "2024-01-08", "end": "2024-01-14"}]}
+    settings = config(controls=[{"name": "sin_stock"}], commercial_dates=[week])
+    table = build_dataset(settings, tmp_path).table
+    assert table["amor_y_amistad"].tolist() == [0, 1, 0]
+    assert table["sin_stock"].tolist() == [0, 0, 0.5]
+    assert {"amor_y_amistad", "sin_stock"} <= set(Design.from_table(table, settings).columns)
+    save_config(settings, tmp_path / "c.yaml")
+    assert load_config(tmp_path / "c.yaml") == settings

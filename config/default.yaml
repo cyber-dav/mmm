@@ -21,7 +21,9 @@ brand:
 #   weibull:   puede tardar en llegar a su máximo (necesita más datos)
 channels:
   - {name: meta_ads, adstock: geometric}
-  - {name: google_ads, adstock: geometric}
+  - {name: google_marca, adstock: geometric}     # anuncios a quien ya busca la tienda
+  - {name: google_generica, adstock: geometric}  # anuncios a quien busca el producto
+  - {name: demand_gen, adstock: geometric}
   - {name: youtube, adstock: geometric}
   - {name: tiktok, adstock: geometric}
   - {name: amazon_dsp, adstock: geometric}
@@ -34,6 +36,16 @@ organic: [organico]
 controls:
   - {name: promocion, aggregate: mean, expected_sign: positive}
   - {name: precio_medio, aggregate: mean, expected_sign: negative}
+  # Parte del catálogo agotada cada día: 0,2 si falta el 20 %. Mejor pesado por ventas.
+  - {name: sin_stock, aggregate: mean, expected_sign: negative}
+
+# Fechas fuertes del cliente que no son festivo. Black Friday y Navidad ya están.
+# Hay que indicar los días de cada año del histórico, incluidos los previos de compra.
+commercial_dates: []
+#  - name: dia_de_la_madre
+#    periods:
+#      - {start: 2025-05-05, end: 2025-05-11}
+#      - {start: 2026-05-04, end: 2026-05-10}
 
 sales_file: ventas.csv   # ventas, orgánico, controles y canales sin informe propio
 
@@ -43,8 +55,13 @@ sources:
   #   Si la cuenta está en otra moneda, añade: currency: USD, exchange_rate_file: cambio.csv
   - platform: google_ads
     file: google.csv
-    channel: google_ads
+    channel: google_generica   # lo que no cumpla ninguna regla
+    # Gana la primera regla que coincide. «sinmarca» contiene «marca», así que va antes.
     rules:
+      - {contains: sinmarca, channel: google_generica}
+      - {contains: brand, channel: google_marca}
+      - {contains: marca, channel: google_marca}
+      - {contains: demand gen, channel: demand_gen}
       - {contains: youtube, channel: youtube}
 
 # Experimentos de incrementalidad, si los hay. Cantidades por semana (o por día si

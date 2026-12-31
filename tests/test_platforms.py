@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from mmm.config import SourceConfig
+from mmm.config import SourceConfig, load_config
 from mmm.ingest.platforms import read_export
 from mmm.ingest.schema import DataError
 
@@ -106,3 +106,24 @@ def test_google_export_that_leaves_campaigns_out_is_rejected(tmp_path: Path) -> 
     assert read(tmp_path, complete, "google_ads")["gasto"].sum() == 1344.5
     with pytest.raises(DataError, match="pausadas"):
         read(tmp_path, filtered, "google_ads")
+
+
+def test_template_rules_separate_brand_generic_and_demand_gen(tmp_path: Path) -> None:
+    template = load_config(Path(__file__).parents[1] / "config" / "default.yaml")
+    google = next(source for source in template.sources if source.platform == "google_ads")
+    names = {
+        "PMAX_SINMARCA": "google_generica",
+        "SEARCH_BRAND": "google_marca",
+        "SHOPPING_MARCA": "google_marca",
+        "Demand Gen verano": "demand_gen",
+        "Search zapatos": "google_generica",
+        "YouTube video": "youtube",
+    }
+    rows = "".join(f"2024-01-01,{name},{2**i}.00\n" for i, name in enumerate(names))
+    text = f"Day,Campaign,Cost\n{rows}"
+    rules = [rule.model_dump() for rule in google.rules]
+    table = read(tmp_path, text, "google_ads", channel=google.channel, rules=rules)
+    expected: dict[str, float] = {}
+    for i, channel in enumerate(names.values()):
+        expected[channel] = expected.get(channel, 0) + 2**i
+    assert table.set_index("canal")["gasto"].to_dict() == expected

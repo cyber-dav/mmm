@@ -1,5 +1,6 @@
 """Client configuration: one YAML file per client."""
 
+import datetime as dt
 from pathlib import Path
 from typing import Literal, Self
 
@@ -28,6 +29,26 @@ class ControlConfig(StrictModel):
     name: str = Field(pattern=NAME_PATTERN)
     aggregate: Literal["mean", "sum", "max"] = "mean"
     expected_sign: Literal["positive", "negative"] | None = None
+
+
+class DateRange(StrictModel):
+    """First and last day, both included."""
+
+    start: dt.date
+    end: dt.date
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.end < self.start:
+            raise ValueError(f"Un periodo acaba ({self.end}) antes de empezar ({self.start})")
+        return self
+
+
+class CommercialDateConfig(StrictModel):
+    """A strong sales date that is not a public holiday, with its days in every year."""
+
+    name: str = Field(pattern=NAME_PATTERN)
+    periods: list[DateRange] = Field(min_length=1)
 
 
 class CampaignRule(StrictModel):
@@ -118,6 +139,7 @@ class ClientConfig(StrictModel):
     channels: list[ChannelConfig] = Field(min_length=1)
     organic: list[str] = []
     controls: list[ControlConfig] = []
+    commercial_dates: list[CommercialDateConfig] = []
     sales_file: str = "ventas.csv"
     # Original header to canonical name. If given, the rest of the columns are ignored.
     sales_columns: dict[str, str] = {}
@@ -134,7 +156,7 @@ class ClientConfig(StrictModel):
         for names, label in (
             (self.channel_names, "canales"),
             (self.organic, "medios orgánicos"),
-            (controls, "variables de control"),
+            ([*controls, *self.commercial_date_names], "variables de control o fechas comerciales"),
         ):
             if len(names) != len(set(names)):
                 raise ValueError(f"Hay {label} repetidos en la configuración")
@@ -157,6 +179,11 @@ class ClientConfig(StrictModel):
     def channel_names(self) -> list[str]:
         """Names of the paid channels, in configuration order."""
         return [channel.name for channel in self.channels]
+
+    @property
+    def commercial_date_names(self) -> list[str]:
+        """Names of the commercial dates, in configuration order."""
+        return [date.name for date in self.commercial_dates]
 
 
 def load_config(path: Path) -> ClientConfig:

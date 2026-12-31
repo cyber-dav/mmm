@@ -33,12 +33,13 @@ class Design:
         """Learn the recipe from training data, dropping regressors that never vary."""
         scaling: dict[str, tuple[float, float]] = {}
         organic = [media_column(name, ORGANIC_METRIC) for name in config.organic]
-        for column in [*CALENDAR, *organic, *(control.name for control in config.controls)]:
+        calendar = (*CALENDAR, *config.commercial_date_names)
+        for column in [*calendar, *organic, *(control.name for control in config.controls)]:
             values = table[column].astype(float)
             if values.nunique() < 2:
                 continue
             # Zero stays zero where it means absence; a price, for example, is centred.
-            absent_at_zero = column in CALENDAR or column in organic or (values == 0).any()
+            absent_at_zero = column in calendar or column in organic or (values == 0).any()
             centre = 0.0 if absent_at_zero else float(values.mean())
             scaling[column] = (centre, float((values - centre).abs().max()))
         first, last = table[DATE].min(), table[DATE].max()

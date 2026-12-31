@@ -10,10 +10,14 @@
 | Gasto diario del resto de canales | TikTok, Amazon DSP, email... | Si los usa |
 | Promociones | Descuento de cada día: 0,2 es un 20 % | Muy recomendable |
 | Precio medio | Por día | Recomendable |
+| Falta de stock | Parte del catálogo agotada cada día: 0,2 es un 20 %. Mejor pesada por lo que vende cada producto | Muy recomendable si se pausan anuncios al agotarse |
+| Fechas comerciales | Días de cada año en que el cliente vende más y que no son festivo, con los previos de compra | Recomendable |
 | Visitas orgánicas | Por día, de Google Analytics | Recomendable |
 | Qué pasó | Roturas de stock, cambios de web, caídas del píxel, aperturas | Muy recomendable |
 
 Los festivos nacionales, Black Friday y la campaña de Navidad los añade la herramienta. Los festivos autonómicos no.
+
+Las fechas comerciales propias, como el Día de la Madre, se escriben en `commercial_dates`, en la configuración, con sus días de cada año del histórico. Si falta un año, el modelo creerá que ese año no existió la fecha.
 
 ## Dónde van los archivos
 
@@ -41,7 +45,7 @@ Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anter
 
 - Se reconocen cabeceras en español e inglés. Si una no se reconoce, se indica en `columns`.
 - Se ignoran el título inicial y las filas de total.
-- `rules` reparte campañas entre canales según su nombre; gana la primera regla que coincide.
+- `rules` reparte campañas entre canales según su nombre; gana la primera regla que coincide. La plantilla separa Google de marca, Google genérico y Demand Gen. Como «sinmarca» contiene «marca», su regla va antes. Que una campaña de Performance Max se llame «sin marca» no garantiza que la marca esté excluida: hay que mirarlo en Google Ads.
 - Si la cuenta publicitaria usa otra moneda, se indica en `currency` y se convierte el gasto con `exchange_rate`, un cambio fijo, o con `exchange_rate_file`, un CSV con columnas `fecha` y `cambio` (cuánto vale una unidad en la moneda del cliente). Mejor el segundo: el cambio varía mucho en dos años. Sin esas opciones, otra moneda se rechaza.
 - En Google, si las campañas suman menos que el total de la cuenta, se rechaza, salvo que se indique `partial: true` porque se han dejado fuera a propósito: el informe tiene un filtro y faltan campañas pausadas o eliminadas. Meta no incluye ese total, así que no se puede comprobar.
 - Cómo exportar por día: en Meta, Desglose > Por tiempo > Día; en Google, Segmentar > Tiempo > Día.

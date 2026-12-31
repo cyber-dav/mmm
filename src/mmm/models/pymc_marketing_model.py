@@ -254,7 +254,7 @@ class PyMCMarketingMMM(BaseMMM):
         self.training_spend().to_csv(folder / "spend.csv", index=False)
         assert self._design is not None
         settings = {
-            "config": self.config.model_dump(),
+            "config": self.config.model_dump(mode="json"),
             "priors": self.priors,
             "yearly_terms": self.yearly_terms,
             "sampler": vars(self.sampler),

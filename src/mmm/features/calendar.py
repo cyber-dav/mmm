@@ -1,10 +1,13 @@
 """Calendar variables: public holidays, Black Friday and the Christmas campaign."""
 
 import datetime as dt
+from collections.abc import Sequence
 
 import holidays
 import numpy as np
 import pandas as pd
+
+from mmm.config import CommercialDateConfig
 
 
 def black_friday(year: int) -> dt.date:
@@ -14,11 +17,17 @@ def black_friday(year: int) -> dt.date:
     return first_thursday + dt.timedelta(days=22)
 
 
-def calendar_features(dates: pd.Series, country: str, weekly: bool) -> pd.DataFrame:
+def calendar_features(
+    dates: pd.Series,
+    country: str,
+    weekly: bool,
+    commercial: Sequence[CommercialDateConfig] = (),
+) -> pd.DataFrame:
     """Share of each period's days that fall on each special date.
 
     Black Friday runs from its Monday to Cyber Monday; the Christmas campaign, from
-    1 December to 5 January, the eve of Epiphany.
+    1 December to 5 January, the eve of Epiphany. Each commercial date of the client adds
+    its own column.
     """
     length = 7 if weekly else 1
     first = pd.DatetimeIndex(dates)
@@ -42,6 +51,15 @@ def calendar_features(dates: pd.Series, country: str, weekly: bool) -> pd.DataFr
                     for period in days
                 ]
             ),
+        }
+        | {
+            date.name: share(
+                [
+                    [any(p.start <= day <= p.end for p in date.periods) for day in period]
+                    for period in days
+                ]
+            )
+            for date in commercial
         },
         index=dates.index,
     )

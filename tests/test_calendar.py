@@ -2,6 +2,7 @@ import datetime as dt
 
 import pandas as pd
 
+from mmm.config import CommercialDateConfig
 from mmm.features.calendar import black_friday, calendar_features
 
 
@@ -23,3 +24,18 @@ def test_daily_and_country() -> None:
     day = pd.Series(pd.to_datetime(["2024-07-14", "2024-10-12"]))
     assert calendar_features(day, "FR", weekly=False)["festivos"].tolist() == [1.0, 0.0]
     assert calendar_features(day, "ES", weekly=False)["festivos"].tolist() == [0.0, 1.0]
+
+
+def test_commercial_dates_count_their_days_in_every_year() -> None:
+    dates = CommercialDateConfig.model_validate(
+        {
+            "name": "dia_de_la_madre",
+            "periods": [
+                {"start": "2024-05-06", "end": "2024-05-12"},
+                {"start": "2025-05-08", "end": "2025-05-11"},
+            ],
+        }
+    )
+    weeks = pd.Series(pd.to_datetime(["2024-04-29", "2024-05-06", "2025-05-05"]))
+    table = calendar_features(weeks, "CO", weekly=True, commercial=[dates])
+    assert table["dia_de_la_madre"].tolist() == [0.0, 1.0, 4 / 7]

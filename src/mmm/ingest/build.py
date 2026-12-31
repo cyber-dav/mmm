@@ -214,7 +214,7 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
         raise DataError("No queda ninguna semana completa en los datos de ventas")
     order = [DATE, *([GEO] if GEO in table else [])]
     table = table.sort_values(order).reset_index(drop=True)
-    calendar = calendar_features(table[DATE], config.country, weekly)
+    calendar = calendar_features(table[DATE], config.country, weekly, config.commercial_dates)
     if clash := sorted(set(map(str, calendar)) & set(map(str, table))):
         raise DataError(f"Estas columnas las calcula la herramienta, quítalas: {', '.join(clash)}")
     issues = validate(table, config) + issues
