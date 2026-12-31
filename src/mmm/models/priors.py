@@ -25,6 +25,9 @@ CENTRES = {
     "tiktok": 1.0,
 }
 WIDE_CENTRE, WIDE_SIGMA = 3.0, 1.2
+# Sales that a factor may move at its highest, in times those of the best period; and those
+# that the weeks around a promotion may lose.
+FACTOR_SIGMA, DIP_SIGMA = 0.5, 0.03
 
 
 def _by_channel(values: np.ndarray) -> xr.DataArray:
@@ -48,7 +51,7 @@ def _baseline() -> dict[str, Any]:
     """Priors of everything that is not media, in units of the best period's sales."""
     return {
         "intercept": Prior("Normal", mu=0.5, sigma=0.5),
-        "gamma_control": Prior("Normal", mu=0, sigma=0.5, dims="control"),
+        "gamma_control": Prior("Normal", mu=0, sigma=FACTOR_SIGMA, dims="control"),
         "gamma_fourier": Prior("Laplace", mu=0, b=0.1, dims="fourier_mode"),
         "likelihood": Prior("Normal", sigma=Prior("HalfNormal", sigma=0.2), dims="date"),
     }

@@ -1,6 +1,7 @@
 """Whether measuring the weeks around a promotion helps, and what it costs if there are no dips.
 
-Usage: python notebooks/promotions_trial.py OUTPUT_FOLDER
+Usage: python notebooks/promotions_trial.py OUTPUT_FOLDER [FIRST_SEED]
+The first version was judged with seeds 601-603 and the final one with 621-623.
 """
 
 import json
@@ -9,7 +10,7 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from advice_trial import SAMPLER, SEEDS
+from advice_trial import SAMPLER
 
 from mmm.evaluation.metrics import wmape
 from mmm.evaluation.promotions import promotion_effects
@@ -71,9 +72,10 @@ def one(job: tuple[Path, str, int, bool, str]) -> None:
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
+    first = int(sys.argv[2]) if len(sys.argv) > 2 else 601
     jobs = [
         (output, scenario, seed, dips, way)
-        for seed in SEEDS
+        for seed in range(first, first + 3)
         for scenario in SCENARIOS
         for dips in (True, False)
         for way in WAYS

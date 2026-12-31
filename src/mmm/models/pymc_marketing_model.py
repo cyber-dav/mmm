@@ -8,16 +8,18 @@ from typing import Any, Self
 import arviz as az
 import numpy as np
 import pandas as pd
+import xarray as xr
+from pymc_extras.prior import Prior
 from pymc_marketing.mmm import MMM, HillSaturation
 
 from mmm.config import ClientConfig
-from mmm.features.design import Design
+from mmm.features.design import AFTER, BEFORE, Design
 from mmm.features.transforms import adstock, geometric_weights, weibull_weights
 from mmm.ingest.schema import DATE, GEO, SALES, SPEND, DataError, media_column
 from mmm.models.adstock import PerChannelAdstock
 from mmm.models.base import LEVEL, Array, BaseMMM, interval
 from mmm.models.media_cap import CappedMMM
-from mmm.models.priors import PRIOR_SETS
+from mmm.models.priors import DIP_SIGMA, FACTOR_SIGMA, PRIOR_SETS
 from mmm.models.saturation import ConcaveHill, HalfLogistic, saturate
 
 BASELINE = "base"
@@ -92,7 +94,7 @@ class PyMCMarketingMMM(BaseMMM):
             ),
             saturation=self._curve(chosen.saturation),
             yearly_seasonality=self.yearly_terms,
-            model_config=chosen.model or None,
+            model_config=self._with_small_dips(chosen.model) or None,
         )
         inputs, sales = self._inputs(table), table[SALES].reset_index(drop=True)
         self._engine.build_model(inputs, sales)
@@ -321,6 +323,21 @@ class PyMCMarketingMMM(BaseMMM):
         if priors and "slope" not in priors:
             return ConcaveHill(priors=priors)
         return HillSaturation(priors=priors)
+
+    def _with_small_dips(self, model: dict[str, Any]) -> dict[str, Any]:
+        """Expect the weeks around a promotion to lose little, unless the data insist.
+
+        With the prior of the other factors, a few promotions a year are not enough and the
+        dips came out far too deep in the synthetic shops.
+        """
+        assert self._design is not None
+        if not self._design.dips or not model:
+            return model
+        sides = (f"_{BEFORE}", f"_{AFTER}")
+        around = {f"{name}{side}" for name in self._design.dips for side in sides}
+        sigma = [DIP_SIGMA if name in around else FACTOR_SIGMA for name in self._design.columns]
+        values = xr.DataArray(np.array(sigma), dims=("control",))
+        return {**model, "gamma_control": Prior("Normal", mu=0, sigma=values, dims="control")}
 
     def _lift_tests(self) -> pd.DataFrame:
         """Experiments, and what the zones say, with the column names of the engine."""
