@@ -3,6 +3,7 @@
 import hashlib
 import json
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import pandas as pd
@@ -179,9 +180,15 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
 
     exports = []
     for source in config.sources:
-        path = client_file(raw_dir, config.client, source.file)
-        paths.append(path)
-        export = read_export(path, source, source.currency or config.currency, weekly)
+        files = [
+            client_file(raw_dir, config.client, name) for name in (source.file, *source.more_files)
+        ]
+        paths += files
+        path = files[0]
+        currency = source.currency or config.currency
+        parts = [(file.name, read_export(file, source, currency, weekly)) for file in files]
+        issues += _check_parts(parts)
+        export = pd.concat([part for _, part in parts], ignore_index=True)
         if source.exchange_rate_file:
             paths.append(client_file(raw_dir, config.client, source.exchange_rate_file))
             export[SPEND] *= daily_rates(paths[-1], export[DATE])
@@ -197,7 +204,7 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
                     "atribuirán a otros canales o a la base",
                 )
             )
-        elif source.platform == "google_ads" and not has_account_total(path):
+        elif source.platform == "google_ads" and not all(map(has_account_total, files)):
             issues.append(
                 Issue(
                     "warning",
@@ -220,6 +227,29 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
     issues = validate(table, config) + issues
     table = pd.concat([table, calendar], axis=1)
     return Dataset(table, issues, _fingerprint(paths))
+
+
+def _check_parts(parts: list[tuple[str, pd.DataFrame]]) -> list[Issue]:
+    """Refuse days that come in two files, and warn when there are days in none."""
+    issues = []
+    parts = sorted(parts, key=lambda part: part[1][DATE].min())
+    for (name, part), (after, following) in pairwise(parts):
+        if shared := set(part[DATE]) & set(following[DATE]):
+            raise DataError(
+                f"{name} y {after} tienen días repetidos, el primero {min(shared):%d/%m/%Y}. "
+                "Descarga cada parte con fechas distintas para no contar dos veces el gasto"
+            )
+        last, first = part[DATE].max(), following[DATE].min()
+        if (first - last).days > 7:
+            issues.append(
+                Issue(
+                    "warning",
+                    "gap_between_files",
+                    f"Entre {name} y {after} no hay datos del {last:%d/%m/%Y} al "
+                    f"{first:%d/%m/%Y}. Se contará como si no se hubiera gastado nada",
+                )
+            )
+    return issues
 
 
 def _coverage(export: pd.DataFrame, table: pd.DataFrame, name: str, weekly: bool) -> list[Issue]:

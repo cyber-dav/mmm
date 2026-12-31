@@ -5,6 +5,8 @@
 html { background: transparent; }
 body { background: var(--canvas); font-family: var(--body); }
 main { max-width: 1000px; margin: 0; padding: 8px 0 48px; }
+.advice { background: var(--glass); border: 0; border-radius: 24px; padding: 22px 28px; margin-top: 12px; }
+.technical summary { font-family: var(--head); font-size: 20px; }
 header { border-bottom: 0; }
 h1, h2 { font-family: var(--head); font-weight: 500; }
 h1 { font-size: 36px; } h2 { font-size: 24px; margin-top: 64px; } h3 { font-weight: 500; }

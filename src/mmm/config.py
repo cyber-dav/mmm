@@ -74,6 +74,8 @@ class SourceConfig(StrictModel):
     platform: Literal["meta_ads", "google_ads"]
     file: str
     channel: str
+    # The rest of the same report, when the platform only gives it in parts.
+    more_files: list[str] = []
     rules: list[CampaignRule] = []
     columns: dict[str, str] = {}
     decimal: Literal[",", "."] | None = None

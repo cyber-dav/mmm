@@ -33,7 +33,7 @@ ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
     "google_ads": {
         DATE: ("day", "dia", "week", "semana"),
         CAMPAIGN: ("campaign", "campana"),
-        SPEND: ("cost", "coste"),
+        SPEND: ("cost", "coste", "costo"),
         IMPRESSIONS: ("impr.", "impressions", "impresiones"),
         CLICKS: ("clicks", "clics"),
         CONVERSIONS: ("conversions", "conversiones"),

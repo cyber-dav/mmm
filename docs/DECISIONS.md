@@ -40,3 +40,5 @@
 | 2026-12-31 | Separar Google de marca, Google genérico y Demand Gen, y añadir stock y fechas comerciales (aprobado por Gema) | Evita apuntar a un canal ventas que tienen otra causa. Separar la marca no corrige por sí solo el exceso de Google |
 | 2026-12-31 | Cálculo aparte para Google con las búsquedas de marca; el de Meta queda en espera (aprobado por Gema) | [Prueba](research/dag_two_readings.md): reduce el error de Google genérico en los tres tipos de tienda. El de Meta empeora si su presupuesto sigue a la demanda |
 | 2026-12-31 | Probar la interfaz en una página privada de Claude (pedido por Gema), con datos inventados | Una página así no puede ejecutar el modelo en Python. La aplicación del ordenador sigue siendo la que calcula |
+| 2026-12-31 | El consejo mueve como mucho un 20 % por canal, y solo dice «seguridad alta» si hay un experimento | El modelo suele dar cifras altas de ROAS. Un paso pequeño limita el daño si se equivoca. Los límites (5 %, 20 %, 90 %) son criterio propio, sin comparar |
+| 2026-12-31 | Con ventas netas y totales en el mismo archivo se usan las netas | Descuentan las devoluciones. Se puede cambiar en la pantalla |

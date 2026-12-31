@@ -138,9 +138,12 @@ def test_searches_stock_and_dates_reach_the_configuration(web: TestClient, tmp_p
 
     state = upload(web, client, "google_ads", google()).json()
     form = state["form"]
-    form["sources"]["google_ads"]["rules"] = state["suggested"]
+    assert [rule["name"] for rule in form["sources"]["google_ads"]["rules"]] == [
+        "Demand Gen", "Google genérico", "Google de marca",
+    ]  # fmt: skip
+    assert form["channels"] == ["tiktok", "google_ads", "demand_gen"]
     form["commercial_dates"] = [{"name": "Navidad", "periods": [{"start": None, "end": None}]}]
-    assert web.put(path, json=form).json()["suggested"] == []
+    web.put(path, json=form)
     assert "ya se tiene en cuenta" in web.post(f"{path}/check").json()["error"]
     form["commercial_dates"][0]["name"] = "Día de la Madre"
     web.put(path, json=form)
@@ -169,18 +172,84 @@ def test_searches_stock_and_dates_reach_the_configuration(web: TestClient, tmp_p
     assert web.get(path).json()["checked"]
 
 
-def test_spend_given_twice_says_what_to_do(web: TestClient) -> None:
+def test_spend_given_twice_is_used_once(web: TestClient) -> None:
     client = web.post("/api/demo").json()["form"]["client"]
+    path = f"/api/clients/{client}"
     form = upload(web, client, "google_ads", google(1092, "EUR")).json()["form"]
-    error = web.post(f"/api/clients/{client}/check").json()["error"]
+    kinds = {role["column"]: role for role in form["sales"]["columns"]}
+    # The report has more detail than the column, so it wins.
+    assert kinds["google_ads_gasto"]["kind"] == "no"
+    assert kinds["meta_ads_gasto"]["kind"] == "gasto"
+    assert set(form["channels"]) == {"google_ads", "demand_gen", "meta_ads", "youtube", "tiktok"}
+    assert web.post(f"{path}/check").json()["ok"]
+
+    kinds["google_ads_gasto"]["kind"] = "gasto"
+    web.put(path, json=form)
+    error = web.post(f"{path}/check").json()["error"]
     assert "«google_ads_gasto»" in error
     assert "«meta_ads_gasto»" not in error
     assert "No usar" in error
-    for role in form["sales"]["columns"]:
-        if role["column"] == "google_ads_gasto":
-            role["kind"] = "no"
-    web.put(f"/api/clients/{client}", json=form)
-    assert web.post(f"/api/clients/{client}/check").json()["ok"]
+
+
+def test_chosen_channels_need_their_spend(web: TestClient) -> None:
+    body = {"name": "Tres", "country": "CO", "currency": "COP", "channels": ["tiktok", "pinterest"]}
+    client = web.post("/api/clients", json=body).json()["form"]["client"]
+    path = f"/api/clients/{client}"
+    form = upload(web, client, "sales", sales()).json()["form"]
+    assert form["channels"] == ["tiktok", "pinterest"]
+    assert "Falta el gasto de Pinterest" in web.post(f"{path}/check").json()["error"]
+    form["channels"] = ["tiktok"]
+    web.put(path, json=form)
+    assert web.post(f"{path}/check").json()["ok"]
+
+
+def test_answers_warn_and_reach_the_calculation(web: TestClient, tmp_path: Path) -> None:
+    client = new(web)
+    path = f"/api/clients/{client}"
+    form = upload(web, client, "sales", sales()).json()["form"]
+    form["answers"] = {
+        "iva": {"value": "si"},
+        "paises": {"value": "nose"},
+        "stock": {"value": "si", "periods": []},
+    }
+    web.put(path, json=form)
+    assert "productos agotados" in web.post(f"{path}/check").json()["error"]
+    form["answers"]["stock"]["periods"] = [{"start": "2024-03-04", "end": "2024-03-17"}]
+    web.put(path, json=form)
+    messages = [issue["message"] for issue in web.post(f"{path}/check").json()["issues"]]
+    assert any("llevan IVA" in text for text in messages)
+    assert any("Queda por saber" in text and "países" in text for text in messages)
+    folder = tmp_path / "data" / "processed" / client
+    assert pd.read_csv(folder / "dataset.csv")["semanas_sin_stock"].sum() == 2
+    assert "llevan IVA" in (folder / "metadata.json").read_text(encoding="utf-8")
+
+
+def test_report_in_parts(web: TestClient) -> None:
+    client = new(web)
+    path = f"/api/clients/{client}"
+    upload(web, client, "sales", sales())
+    title, *rows = google(800).decode().replace("Coste", "Costo").splitlines()
+    halves = ["\n".join([title, *part]).encode() for part in (rows[:1600], rows[1600:])]
+    upload(web, client, "google_ads", halves[0])
+    form = upload(web, client, "more-google_ads", halves[1]).json()["form"]
+    assert len(form["sources"]["google_ads"]["more"]) == 1
+    whole = web.post(f"{path}/check").json()
+    assert whole["ok"]
+    assert not any("no hay datos" in issue["message"] for issue in whole["issues"])
+    upload(web, client, "more-google_ads", halves[1])
+    assert "días repetidos" in web.post(f"{path}/check").json()["error"]
+
+
+def test_net_sales_win_over_total_sales(web: TestClient) -> None:
+    content = b"Day,Gross sales,Net sales,Total sales\n2024-01-01,10,8,9\n2024-01-02,10,8,9\n"
+    form = upload(web, new(web), "sales", content).json()["form"]
+    kinds = {role["column"]: role["kind"] for role in form["sales"]["columns"]}
+    assert kinds == {
+        "Day": "fecha",
+        "Gross sales": "no",
+        "Net sales": "ventas",
+        "Total sales": "no",
+    }
 
 
 def test_uploads_never_replace_earlier_ones(web: TestClient, tmp_path: Path) -> None:

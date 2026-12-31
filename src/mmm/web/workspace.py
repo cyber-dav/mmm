@@ -16,11 +16,14 @@ from mmm.synthetic import generate
 from mmm.web.forms import (
     ClientForm,
     FormError,
+    PartForm,
     Platform,
     SalesForm,
     SourceForm,
-    guess_role,
+    guess_roles,
+    notes,
     slug,
+    tidy,
     to_config,
 )
 
@@ -72,7 +75,9 @@ class Workspace:
         temporary.write_text(form.model_dump_json(indent=2), encoding="utf-8")
         temporary.replace(path)
 
-    def create(self, name: str, country: str, currency: str) -> ClientForm:
+    def create(
+        self, name: str, country: str, currency: str, channels: list[str] | None = None
+    ) -> ClientForm:
         """Create a client, never on top of another one."""
         client = slug(name, "-")
         if not client:
@@ -80,7 +85,13 @@ class Workspace:
         used = (self._form_path(client), self.config_path(client), self.raw / client)
         if any(path.exists() for path in used):
             raise FormError(f"Ya existe un cliente «{client}». Usa otro nombre")
-        form = ClientForm(client=client, name=name.strip(), country=country, currency=currency)
+        form = ClientForm(
+            client=client,
+            name=name.strip(),
+            country=country,
+            currency=currency,
+            channels=channels or [],
+        )
         self.save(form)
         return form
 
@@ -95,6 +106,7 @@ class Workspace:
         table = table.round({name: 2 for name in table if name != DATE})
         content = table.to_csv(index=False).encode()
         form.sales = self.add_sales(form.client, "tienda inventada.csv", content)
+        tidy(form)
         self.save(form)
         return form
 
@@ -123,7 +135,7 @@ class Workspace:
             raise FormError("El archivo debe tener una fila de títulos y una fila por día o semana")
         if len(header) != len(set(header)) or not all(header):
             raise FormError("Hay columnas sin título o con el título repetido")
-        roles = [guess_role(column) for column in header]
+        roles = guess_roles(header)
         return SalesForm(
             file=name,
             original=original,
@@ -163,6 +175,7 @@ class Workspace:
             dataset = build_dataset(config, self.raw)
         except DataError as error:
             raise FormError(readable(form, str(error))) from error
+        dataset.issues.extend(notes(form))
         if not dataset.has_errors:
             dataset.save(self.processed / form.client)
             form.checked = fingerprint(form)
@@ -178,14 +191,20 @@ def _reject_spreadsheet(content: bytes) -> None:
 def fingerprint(form: ClientForm) -> str:
     """Changes when anything that affects the data or the result changes."""
     data = form.model_dump(mode="json", exclude={"checked", "name", "color", "logo"})
-    if not data["commercial_dates"]:  # clients saved before this field keep their check
-        del data["commercial_dates"]
+    for name in ("commercial_dates", "channels", "answers"):
+        if not data[name]:  # clients saved before these fields keep their check
+            del data[name]
+    for source in data["sources"].values():
+        if not source["more"]:
+            del source["more"]
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
 def readable(form: ClientForm, message: str) -> str:
     """Name the files as the user knows them."""
-    files = [form.sales, *form.sources.values()]
+    files: list[SalesForm | SourceForm | PartForm | None] = [form.sales]
+    for source in form.sources.values():
+        files += [source, *source.more]
     for item in files:
         if item is not None:
             message = message.replace(item.file, f"«{item.original}»")

@@ -185,13 +185,14 @@ const { fetch, location } = await (async () => {
   const plain = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const blank = (client, name, country, currency) => ({ form: { client, name, color: "#257de0", country, currency,
-    frequency: "weekly", sales: null, sources: {}, commercial_dates: [] }, logo: false, checked: null, job: null, runs: [] });
+    frequency: "weekly", sales: null, sources: {}, commercial_dates: [], channels: [], answers: {} }, logo: false, checked: null, job: null, runs: [] });
 
-  function create({ name, country, currency }) {
+  function create({ name, country, currency, channels }) {
     const client = plain(name);
     if (!client) throw new Problem("Escribe un nombre con letras o números");
     if (memory.shops[client]) throw new Problem(`Ya existe un cliente «${client}». Usa otro nombre`);
     memory.shops[client] = blank(client, name.trim(), country, currency);
+    memory.shops[client].form.channels = channels ?? [];
     return show(client);
   }
 
@@ -211,8 +212,26 @@ const { fetch, location } = await (async () => {
     else if (kind === "logo") memory.shops[client].logo = true;
     else if (kind.startsWith("rate-")) {
       Object.assign(form.sources[kind.slice(5)], { exchange_rate_file: "cambio", exchange_rate_original: "cambio.csv" });
-    } else form.sources[kind] = { ...copy(data.form.sources[kind]), rules: form.sources[kind]?.rules ?? [] };
+    } else if (kind.startsWith("more-")) {
+      (form.sources[kind.slice(5)].more ??= []).push({ file: "parte", original: "segunda parte.csv" });
+    } else {
+      const fresh = copy(data.form.sources[kind]);
+      form.sources[kind] = { ...fresh, rules: form.sources[kind]?.rules ?? fresh.rules };
+    }
+    if (["sales", "meta_ads", "google_ads"].includes(kind)) tidy(form);
     return show(client);
+  }
+
+  // Google counts as one channel, however its campaigns are split.
+  const family = (name) => (name.startsWith("google") ? "google_ads" : name);
+  const fed = (form) => Object.entries(form.sources).flatMap(([platform, source]) => (
+    [platform, ...source.rules.filter((rule) => rule.contains.trim()).map((rule) => family(identifier(rule.name)))]));
+  const spent = (form) => (form.sales?.columns ?? []).filter((role) => role.kind === "gasto");
+
+  function tidy(form) {
+    const exported = fed(form);
+    for (const role of spent(form)) if (exported.includes(identifier(role.name))) role.kind = "no";
+    form.channels = [...new Set([...form.channels, ...exported, ...spent(form).map((role) => family(identifier(role.name)))])];
   }
 
   function advance(shop) {
@@ -250,6 +269,19 @@ const { fetch, location } = await (async () => {
         throw new Problem(`La cuenta de ${platform === "meta_ads" ? "Meta" : "Google"} está en ${own} y la tienda en ${form.currency}. Indica el cambio`);
       }
     }
+    const found = [...fed(form), ...spent(form).map((role) => family(identifier(role.name)))];
+    if (!found.length) throw new Problem("Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué columnas del archivo de ventas son gasto");
+    const missing = form.channels.filter((name) => !found.includes(name));
+    if (missing.length) {
+      throw new Problem(`Falta el gasto de ${missing.map(label).join(" y ")}. Sube su informe o añade su gasto como una columna del archivo de ventas. Si no se usa, quítalo en el paso Canales`);
+    }
+    for (const [question, text] of Object.entries(data.marks)) {
+      const given = form.answers[question];
+      if (given?.value === "si" && !(given.periods.length && given.periods.every((p) => p.start && p.end))) {
+        throw new Problem(`Indica de qué día a qué día hubo ${text}, en el paso Preguntas`);
+      }
+      if (given?.value === "si" && given.periods.some((p) => p.end < p.start)) throw new Problem("Una de las fechas acaba antes de empezar. Revisa el paso Preguntas");
+    }
     for (const date of form.commercial_dates) {
       if (!date.name.trim()) throw new Problem("Pon un nombre que empiece por una letra a cada fecha fuerte");
       if (["navidad", "black-friday", "festivos"].includes(plain(date.name))) throw new Problem(`«${date.name}» ya se tiene en cuenta. Quítala de las fechas fuertes`);
@@ -257,10 +289,16 @@ const { fetch, location } = await (async () => {
       if (date.periods.some((p) => p.end < p.start)) throw new Problem(`«${date.name}» acaba antes de empezar. Revisa sus días`);
     }
     const { meta_ads: meta, google_ads: google } = form.sources;
-    const found = data.checks[`${meta ? "meta" : ""}-${google ? (google.rules.length ? "split" : "whole") : ""}`];
-    if (found.error) throw new Problem(found.error);
+    const known = data.checks[`${meta ? "meta" : ""}-${google ? (google.rules.length ? "split" : "whole") : ""}`];
+    if (known.error) throw new Problem(known.error);
     shop.checked = marked(form);
-    return found;
+    const value = (question) => form.answers[question]?.value ?? "nose";
+    const issues = data.notes.filter(([question, given]) => value(question) === given).map(([, , text]) => text);
+    const open = Object.keys(data.topics).filter((question) => value(question) === "nose").map((question) => data.topics[question]);
+    if (open.length) issues.push(`Queda por saber: ${open.join(", ")}. Puede cambiar el resultado`);
+    const unused = form.sales.columns.filter((role) => role.kind === "no" && role.name).map((role) => `Gasto en ${role.name}`);
+    return { ...known, charts: known.charts.filter((chart) => !unused.includes(chart.title)),
+      issues: [...known.issues, ...issues.map((message) => ({ level: "warning", message, blocks: false }))] };
   }
 
   function calculate(client, quick) {

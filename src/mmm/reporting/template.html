@@ -53,6 +53,10 @@ table.text td, table.text th { text-align: left; vertical-align: top; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; font-size: 13px;
   padding: 6px 10px; border-radius: 6px; max-width: 280px; }
 .technical { margin-top: 64px; padding-top: 8px; border-top: 1px solid var(--line); }
+.technical summary { cursor: pointer; font-size: 18px; padding: 12px 0; }
+.advice { display: grid; grid-template-columns: 160px 1fr; gap: 2px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+.advice h3 { margin: 0; grid-row: span 3; } .advice p { margin: 0; grid-column: 2; }
+@media (max-width: 560px) { .advice { grid-template-columns: 1fr; } .advice p { grid-column: 1; } }
 @media print { .hit { display: none; } h2 { break-after: avoid; } figure, table { break-inside: avoid; } }
 </style>
 </head>
@@ -60,6 +64,7 @@ table.text td, table.text th { text-align: left; vertical-align: top; }
 <main>
 <header>$logo<div><h1>$title</h1><div class="meta">$subtitle</div></div></header>
 $status
+$advice
 <h2>Resumen</h2>
 <ul class="summary">$summary</ul>
 
@@ -93,8 +98,8 @@ $budget
 <h2>Qué hay que tener en cuenta</h2>
 <ul>$limitations</ul>
 
-<section class="technical">
-<h2>Apartado técnico</h2>
+<details class="technical">
+<summary>Apartado técnico: comprobaciones y detalles del cálculo</summary>
 <h3>Comprobaciones</h3>
 <div class="scroll">$checks</div>
 <h3>Ventas reales y ventas esperadas por el modelo</h3>
@@ -107,11 +112,12 @@ $sensitivity
 <div class="scroll">$controls</div>
 <h3>Cómo se ha calculado</h3>
 <div class="scroll">$metadata</div>
-</section>
+</details>
 </main>
 <div id="tip" hidden></div>
 <script>
 const tip = document.getElementById("tip");
+addEventListener("beforeprint", () => { document.querySelector("details").open = true; });
 function show(target, x, y) {
   tip.textContent = target.dataset.tip; tip.hidden = false;
   const box = tip.getBoundingClientRect();
