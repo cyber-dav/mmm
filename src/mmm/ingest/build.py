@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
@@ -10,7 +10,8 @@ import pandas as pd
 
 from mmm.config import ClientConfig
 from mmm.features.calendar import calendar_features
-from mmm.ingest.platforms import has_account_total, read_export
+from mmm.ingest.join import discount_share, join_extras
+from mmm.ingest.platforms import MONEY, has_account_total, read_export
 from mmm.ingest.readers import parse_dates, parse_numbers, read_rows
 from mmm.ingest.schema import DATE, GEO, SPEND, DataError, aggregation, media_column
 from mmm.ingest.validation import Issue, allows_recommendations, validate
@@ -25,6 +26,8 @@ class Dataset:
     table: pd.DataFrame
     issues: list[Issue]
     data_hash: str
+    # Tables that do not have one row per period: «zonas» and «canales_venta».
+    extras: dict[str, pd.DataFrame] = field(default_factory=dict)
 
     @property
     def has_errors(self) -> bool:
@@ -35,9 +38,17 @@ class Dataset:
         """Write the table and its metadata to the client's processed folder."""
         folder.mkdir(parents=True, exist_ok=True)
         self.table.to_csv(folder / "dataset.csv", index=False)
+        for old in folder.glob("extra_*.csv"):
+            old.unlink()
+        for name, extra in self.extras.items():
+            extra.to_csv(folder / f"extra_{name}.csv", index=False)
         metadata = {
             "data_hash": self.data_hash,
             "table_hash": hashlib.sha256((folder / "dataset.csv").read_bytes()).hexdigest(),
+            "extras": {
+                name: hashlib.sha256((folder / f"extra_{name}.csv").read_bytes()).hexdigest()
+                for name in self.extras
+            },
             "rows": len(self.table),
             "allows_recommendations": allows_recommendations(self.issues),
             "issues": [issue.to_dict() for issue in self.issues],
@@ -55,9 +66,15 @@ def load_dataset(folder: Path) -> Dataset:
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     if metadata.get("table_hash") != hashlib.sha256(table_path.read_bytes()).hexdigest():
         raise DataError(f"{table_path} ha cambiado desde que se preparó. Repite «mmm ingest»")
+    extras = {}
+    for name, mark in metadata.get("extras", {}).items():
+        path = folder / f"extra_{name}.csv"
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != mark:
+            raise DataError(f"{path} ha cambiado desde que se preparó. Repite «mmm ingest»")
+        extras[name] = pd.read_csv(path, parse_dates=[DATE])
     table = pd.read_csv(table_path, parse_dates=[DATE])
     issues = [Issue(**issue) for issue in metadata["issues"]]
-    return Dataset(table, issues, metadata["data_hash"])
+    return Dataset(table, issues, metadata["data_hash"], extras)
 
 
 def client_file(raw_dir: Path, client: str, name: str) -> Path:
@@ -173,12 +190,15 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
         paths[0], config.sales_columns, config.sales_decimal, config.sales_date_format
     )
     issues: list[Issue] = []
+    days = (table[DATE].min(), table[DATE].max())
     if weekly:
         table, issues = to_weeks(table, config)
     if config.sources and GEO in table:
         raise DataError("Los informes de Meta y Google no se pueden combinar todavía con «geo»")
+    table = discount_share(table)
 
     exports = []
+    by_region = []
     for source in config.sources:
         files = [
             client_file(raw_dir, config.client, name) for name in (source.file, *source.more_files)
@@ -189,11 +209,26 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
         parts = [(file.name, read_export(file, source, currency, weekly)) for file in files]
         issues += _check_parts(parts)
         export = pd.concat([part for _, part in parts], ignore_index=True)
+        regional = [client_file(raw_dir, config.client, name) for name in source.region_files]
+        paths += regional
+        zones = [
+            (file.name, read_export(file, source, currency, False, by_region=True))
+            for file in regional
+        ]
+        issues += _check_parts(zones)
+        region = pd.concat([part for _, part in zones], ignore_index=True) if zones else None
+        rates = None
         if source.exchange_rate_file:
-            paths.append(client_file(raw_dir, config.client, source.exchange_rate_file))
-            export[SPEND] *= daily_rates(paths[-1], export[DATE])
-        elif source.exchange_rate:
-            export[SPEND] *= source.exchange_rate
+            rates = client_file(raw_dir, config.client, source.exchange_rate_file)
+            paths.append(rates)
+        for spent in (export, region):
+            if spent is None:
+                continue
+            money = [column for column in MONEY if column in spent]
+            rate = daily_rates(rates, spent[DATE]) if rates else source.exchange_rate or 1.0
+            spent[money] = spent[money].mul(rate, axis=0)
+        if region is not None:
+            by_region.append(region)
         issues += _coverage(export, table, path.name, weekly)
         if source.partial:
             issues.append(
@@ -217,6 +252,20 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
     if exports:
         table = _merge_exports(table, pd.concat(exports, ignore_index=True), weekly)
 
+    if config.extras or by_region:
+        if GEO in table:
+            raise DataError("Los archivos adicionales no se pueden combinar todavía con «geo»")
+
+        def locate(name: str) -> Path:
+            paths.append(client_file(raw_dir, config.client, name))
+            return paths[-1]
+
+        joined = join_extras(table, config, locate, by_region, days)
+        table, extras = joined.table, joined.extras
+        issues += joined.issues
+    else:
+        extras = {}
+
     if table.empty:
         raise DataError("No queda ninguna semana completa en los datos de ventas")
     order = [DATE, *([GEO] if GEO in table else [])]
@@ -226,7 +275,7 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
         raise DataError(f"Estas columnas las calcula la herramienta, quítalas: {', '.join(clash)}")
     table = pd.concat([table, calendar], axis=1)
     issues = validate(table, config) + issues
-    return Dataset(table, issues, _fingerprint(paths))
+    return Dataset(table, issues, _fingerprint(paths), extras)
 
 
 def _check_parts(parts: list[tuple[str, pd.DataFrame]]) -> list[Issue]:
