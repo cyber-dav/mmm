@@ -132,6 +132,17 @@ class PyMCMarketingMMM(BaseMMM):
     def _predictive(
         self, dates: pd.Series, inputs: pd.DataFrame, after_training: bool, level: float
     ) -> pd.DataFrame:
+        draws = self._sales_draws(inputs, after_training)
+        rows = [interval(column, level) for column in draws.T]
+        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
+        out.insert(0, DATE, dates.to_numpy())
+        return out
+
+    def predictive_draws(self, future: pd.DataFrame) -> Array:
+        """Draws of the sales of the periods right after training, as draws × periods."""
+        return self._sales_draws(self._inputs(future), True)
+
+    def _sales_draws(self, inputs: pd.DataFrame, after_training: bool) -> Array:
         samples = self._fitted().sample_posterior_predictive(
             inputs,
             include_last_observations=after_training,
@@ -139,11 +150,8 @@ class PyMCMarketingMMM(BaseMMM):
             random_seed=self.config.seed,
             progressbar=False,
         )
-        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(dates), -1)
-        rows = [interval(row * self._sales_scale(), level) for row in draws]
-        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
-        out.insert(0, DATE, dates.to_numpy())
-        return out
+        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(inputs), -1)
+        return np.asarray(draws.T * self._sales_scale(), dtype=float)
 
     def sampling_quality(self) -> dict[str, float]:
         """Worst ``rhat`` and ``ess`` of the parameters, and number of ``divergences``."""

@@ -1,21 +1,22 @@
 """Every figure of a run, ready for the screens of the application and for Excel."""
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from mmm.config import ClientConfig
 from mmm.evaluation.checks import passes
+from mmm.features.design import SHARED
 from mmm.features.transforms import Array
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
-from mmm.optimization.advice import Advice, ChannelAdvice, advice
-from mmm.optimization.profit import next_euro
+from mmm.optimization.advice import ChannelAdvice, advice
+from mmm.optimization.budget import usual_plan
 from mmm.reporting import cards
-from mmm.reporting.formats import channel_name
+from mmm.reporting.formats import between, channel_name, number
 from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
 
@@ -44,7 +45,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
     config, table = run.config(), run.dataset().table
     media, sales = model.media_draws(), table[SALES].to_numpy(dtype=float)
     given = advice(run, model)
-    known = given.channels or _without_advice(model, config)
+    known = given.channels or _without_advice(model)
     dates = pd.to_datetime(table[DATE])
     factors = list(dict.fromkeys(_factor(str(x)) for x in model.control_effects()["variable"]))
     origin = cards.Origin(
@@ -59,10 +60,11 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
     curves = model.steady_draws(CURVE[:, None] * spend.max().to_numpy())
     expected = model.fitted_values()
     total = media.sum(axis=(1, 2))
+    whole, google = headline(config, given), _google(run)
     channels = []
     for j, (name, c) in enumerate(zip(model.channels, known, strict=True)):
         says = phrases(config, c, given.break_even)
-        decision = f"{says.title}. {says.how}" if given.channels else headline(config, given)[1]
+        decision = f"{says.title}. {says.how}" if given.channels else whole[1]
         amounts, own = spend[name].to_numpy(dtype=float), media[:, :, j]
         part = own.sum(axis=1)
         claimed = _claimed(table, name)
@@ -75,6 +77,14 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
             ),
             "lag": cards.lag_card(origin, c, carry[:, j, 0]),
         }
+        if name in google:
+            low, high = (number(x, 1) for x in google[name]["next"])
+            shown["next"] = replace(
+                shown["next"],
+                read=f"{shown['next'].read} Hay un segundo cálculo solo para Google, que tiene en "
+                f"cuenta cuánta gente busca la tienda por su nombre: da {between(low, high)}. Para "
+                "Google fíjate más en ese, porque el general suele darle ventas de más.",
+            )
         channels.append(
             {
                 "channel": name,
@@ -109,7 +119,6 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
                 "cards": {key: cards.to_dict(card) for key, card in shown.items()},
             }
         )
-    decision = headline(config, given)
     return {
         "version": VERSION,
         "id": run.id,
@@ -125,7 +134,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         "checks": [check.to_dict() for check in run.checks()],
         "factors": origin.factors,
         "tested": sorted({experiment.channel for experiment in config.experiments}),
-        "headline": decision,
+        "headline": whole,
         "caution": caution(config, given),
         "experiment": experiment_words(given),
         "test": given.test,
@@ -140,10 +149,10 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         "ads": {
             "total": _range(total),
             "share": _range(total / sales.sum(), 4),
-            "card": cards.to_dict(cards.ads_card(origin, total / sales.sum(), total, decision)),
+            "card": cards.to_dict(cards.ads_card(origin, total / sales.sum(), total, whole)),
         },
         "months": _months(dates, sales, spend, media),
-        "google": _google(run),
+        "google": google,
         "channels": channels,
     }
 
@@ -213,23 +222,15 @@ def _google(run: Run) -> dict[str, Any]:
     }
 
 
-def _without_advice(model: PyMCMarketingMMM, config: ClientConfig) -> list[ChannelAdvice]:
+def _without_advice(model: PyMCMarketingMMM) -> list[ChannelAdvice]:
     """Usual spend and next euro of a run that must not give advice."""
-    usual = model.training_spend().tail(13).mean()
-    found = next_euro(model, config.margin or 1.0).set_index("canal")
-    return [
-        ChannelAdvice(
-            name,
-            "mantener",
-            None,
-            *[float(usual[name])] * 3,
-            (
-                float(found.loc[name, "roas_marginal_minimo"]),
-                float(found.loc[name, "roas_marginal_maximo"]),
-            ),
-        )
-        for name in model.channels
-    ]
+    usual = usual_plan(model)
+    _, marginal = model.roas_draws()
+    out = []
+    for name, draws in zip(model.channels, marginal.T, strict=True):
+        now = float(usual[name])
+        out.append(ChannelAdvice(name, "mantener", None, now, now, now, _ends(draws)))
+    return out
 
 
 FACTORS = {
@@ -240,7 +241,7 @@ FACTORS = {
     "promocion": "las promociones",
     "sin_stock": "la falta de stock",
     "organico_visitas": "las visitas orgánicas",
-    "demanda_comun": "los momentos en que suben todos los canales a la vez",
+    SHARED: "los momentos en que suben todos los canales a la vez",
 }
 
 
@@ -267,6 +268,3 @@ def _bands(draws: Array) -> dict[str, list[float]]:
 
 def _round(values: Array) -> list[float]:
     return [round(float(x), 1) for x in values]
-
-
-__all__ = ["RESULTS", "Advice", "build_results", "period", "results"]

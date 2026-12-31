@@ -60,12 +60,12 @@ class Origin:
         plural = {"semana": "semanas", "día": "días"}[unit(self.config)]
         out = (
             f"De comparar las ventas y el gasto de {self.periods} {plural}, del {self.first} al "
-            f"{self.last}. El cálculo mira qué ventas suben y bajan después de mover cada canal"
+            f"{self.last}. El cálculo mira qué ventas suben y bajan al mover el gasto de cada canal"
         )
         if self.factors:
             *rest, last = self.factors
             names = f"{', '.join(rest)} y {last}" if rest else last
-            out += f", después de descontar {names}"
+            out += f", una vez descontado lo que explican {names}"
         return f"{out}."
 
     def tested(self, channel: str) -> str:

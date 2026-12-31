@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 from pydantic import ValidationError
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
@@ -22,10 +23,22 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from mmm.ingest.build import Dataset
+from mmm.ingest.extras import KINDS
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
-from mmm.web.forms import ClientForm, FormError, PartForm, channels_of, events, suggest_rules, tidy
+from mmm.web.forms import (
+    ClientForm,
+    FormError,
+    PartForm,
+    Plan,
+    channels_of,
+    events,
+    extra_roles,
+    suggest_rules,
+    tidy,
+    uploaded_files,
+)
 from mmm.web.jobs import CANCEL, read_job, start_job
 from mmm.web.workspace import Workspace, fingerprint, readable
 
@@ -77,6 +90,13 @@ class Api:
             ("POST", client + "/check", self.check),
             ("POST", client + "/job", self.start),
             ("DELETE", client + "/job", self.cancel),
+            ("GET", client + "/runs/{run}/results", self.results),
+            ("GET", client + "/runs/{run}/period/{start}/{end}", self.period),
+            ("GET", client + "/plans", self.plans),
+            ("POST", client + "/plans", self.keep_plan),
+            ("PUT", client + "/plans/{plan}", self.start_plan),
+            ("DELETE", client + "/plans/{plan}", self.drop_plan),
+            ("GET", client + "/plans/{plan}/progress", self.progress),
             ("GET", client + "/runs/{run}/budget", self.budget_options),
             ("POST", client + "/runs/{run}/budget", self.budget),
             ("POST", client + "/runs/{run}/what-if", self.what_if),
@@ -86,6 +106,7 @@ class Api:
             *plain,
             Route(client + "/files/{kind}", self.upload, methods=["POST"]),
             Route(client + "/runs/{run}/report", self.report, methods=["GET"]),
+            Route(client + "/runs/{run}/tables", self.tables, methods=["GET"]),
         ]
 
     @staticmethod
@@ -111,7 +132,8 @@ class Api:
                 "color": form.color,
                 "checked": form.checked == fingerprint(form),
                 "job": read_job(self.space.runs / form.client),
-                "runs": self._runs(form.client),
+                "runs": (runs := self._runs(form.client)),
+                "summary": self._summary(form.client, runs),
             }
             for form in self.space.clients()
         ]
@@ -137,6 +159,7 @@ class Api:
             "form": form.model_dump(mode="json", exclude={"checked", "logo"}),
             "suggested": self._suggested(form),
             "measured": {name: channel_name(name) for name in channels_of(form)},
+            "extra_kinds": {kind: extra_roles(kind) for kind in KINDS},
             "has_logo": form.logo is not None,
             "checked": form.checked == fingerprint(form),
             "job": read_job(self.space.runs / client),
@@ -155,7 +178,7 @@ class Api:
         form = ClientForm.model_validate(
             body | {"client": client, "checked": current.checked, "logo": current.logo}
         )
-        if not _files(form) <= _files(current):
+        if not uploaded_files(form) <= uploaded_files(current):
             raise FormError("Ese archivo no se ha subido desde la aplicación")
         self.space.save(form)
         return self.show(client)
@@ -194,6 +217,15 @@ class Api:
             source.campaigns = sorted({*source.campaigns, *part.campaigns})
             if kind[5:] == "google_ads" and not source.rules:
                 source.rules = suggest_rules(source.campaigns)
+        elif kind.startswith("extra-") and kind[6:] in KINDS:
+            form.extras[kind[6:]] = self.space.add_extra(client, kind[6:], name, content)  # type: ignore[arg-type, index]
+        elif kind.startswith("part-") and kind[5:] in form.extras:
+            extra = self.space.add_extra(client, kind[5:], name, content)  # type: ignore[arg-type]
+            piece = PartForm(file=extra.file, original=extra.original)
+            form.extras[kind[5:]].more.append(piece)  # type: ignore[index]
+        elif kind.startswith("regions-") and kind[8:] in form.sources:
+            piece = self.space.add_region_report(form, kind[8:], name, content)  # type: ignore[arg-type]
+            form.sources[kind[8:]].regions.append(piece)  # type: ignore[index]
         elif kind == "logo":
             form.logo = self.space.add_logo(client, name, content)
         elif kind.startswith("rate-") and kind[5:] in form.sources:
@@ -310,6 +342,158 @@ class Api:
             raise FormError("No existe ese análisis")
         return Run(self.space.runs / client / run)
 
+    def _summary(self, client: str, runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Decision of the last useful run, if its figures are already worked out."""
+        from mmm.reporting.results import RESULTS
+
+        for item in runs:
+            path = self.space.runs / client / item["id"] / RESULTS
+            if item["draft"] or not path.is_file():
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+            advised = [c for c in data["channels"] if c["advice"]]
+            return {
+                "headline": data["headline"][0],
+                "last": data["dates"][-1],
+                "doubts": sum(c["advice"]["action"] == "probar" for c in advised),
+                "blocked": bool(data["blockers"]),
+            }
+        return None
+
+    def results(self, client: str, run: str) -> dict[str, Any]:
+        """Every figure of a run, with the cards that explain them."""
+        from mmm.reporting.results import results
+
+        return results(self._run(client, run), _model(str(self._run(client, run).folder)))
+
+    def period(self, client: str, run: str, start: str, end: str) -> dict[str, Any]:
+        """Where the sales between two dates came from."""
+        from mmm.reporting.results import period
+
+        found = self._run(client, run)
+        return period(found, _model(str(found.folder)), start, end)
+
+    async def tables(self, request: Request) -> Response:
+        """Tables of a run, to open in Excel."""
+        from mmm.reporting.excel import workbook
+
+        client, run = request.path_params["client"], request.path_params["run"]
+        data = await run_in_threadpool(self.results, client, run)
+        content = await run_in_threadpool(workbook, data)
+        name = f"tablas-{client}-{data['created'][:10]}.xlsx"
+        kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+        return Response(content, media_type=kind, headers=headers)
+
+    # Plans
+
+    def plans(self, client: str) -> list[dict[str, Any]]:
+        """Saved plans, newest first."""
+        self.space.load(client)
+        return [plan.model_dump(mode="json") for plan in self.space.load_plans(client)]
+
+    def keep_plan(self, client: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+        """Save a plan to compare it with others or to carry it out."""
+        run, name = str(body.get("run")), str(body.get("name", "")).strip()
+        if not name:
+            raise FormError("Pon un nombre al plan")
+        result = self._try(client, run, body.get("plan", {}))
+        if result.verdict == "bloqueado":
+            raise FormError("Este análisis no permite decidir un reparto")
+        rows, found = result.channels, self._run(client, run)
+        usual = dict(zip(rows["canal"], map(float, rows["gasto_actual"]), strict=True))
+        spend = dict(zip(rows["canal"], map(float, rows["gasto_nuevo"]), strict=True))
+        now = dt.datetime.now().astimezone()
+        plan = Plan(
+            id=f"{now:%Y%m%d%H%M%S%f}",
+            name=name[:80],
+            created=now.isoformat(timespec="seconds"),
+            run=run,
+            spend=spend,
+            usual=usual,
+            sales=result.gain[1:],
+            profit=_profit(result, found.config().margin),
+        )
+        self.space.save_plans(client, [plan, *self.space.load_plans(client)])
+        return self.plans(client)
+
+    def _plan(self, client: str, plan: str) -> Plan:
+        self.space.load(client)
+        for item in self.space.load_plans(client):
+            if item.id == plan:
+                return item
+        raise FormError("Ese plan ya no existe")
+
+    def start_plan(self, client: str, plan: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+        """Say from which day a plan is carried out, or that it is not."""
+        chosen = self._plan(client, plan)
+        start = body.get("start")
+        changed = Plan.model_validate(chosen.model_dump() | {"start": start or None})
+        kept = [changed if p.id == plan else p for p in self.space.load_plans(client)]
+        self.space.save_plans(client, kept)
+        return self.plans(client)
+
+    def drop_plan(self, client: str, plan: str) -> list[dict[str, Any]]:
+        """Remove a plan."""
+        self._plan(client, plan)
+        self.space.save_plans(client, [p for p in self.space.load_plans(client) if p.id != plan])
+        return self.plans(client)
+
+    def progress(self, client: str, plan: str) -> dict[str, Any]:
+        """A plan against the data that arrived later."""
+        from mmm.ingest.build import load_dataset
+        from mmm.optimization.tracking import progress
+
+        chosen = self._plan(client, plan)
+        if chosen.start is None:
+            raise FormError("Este plan no tiene fecha de inicio")
+        run = self._run(client, chosen.run)
+        folder = self.space.processed / client
+        if not folder.is_dir():
+            raise FormError("Revisa los datos antes de ver el seguimiento")
+        last = pd.Timestamp(run.dataset().table[DATE].max())
+        table = load_dataset(folder).table
+        try:
+            found = progress(
+                _model(str(run.folder)),
+                table,
+                last,
+                pd.Timestamp(chosen.start),
+                chosen.spend,
+                chosen.usual,
+            )
+        except KeyError as error:
+            raise FormError(
+                "Los datos nuevos no tienen los mismos canales o columnas que cuando se decidió "
+                f"el plan. Falta {error.args[0]}"
+            ) from error
+        config = run.config()
+        return {
+            "state": found.state,
+            "currency": config.currency,
+            "unit": "semana" if config.frequency == "weekly" else "día",
+            "last": f"{pd.Timestamp(table[DATE].max()):%Y-%m-%d}",
+            "seen": f"{last:%Y-%m-%d}",
+            "dates": [f"{date:%Y-%m-%d}" for date in found.dates],
+            "sales": [round(value) for value in found.sales],
+            "expected": [[round(low), round(high)] for low, high in found.expected],
+            "total": found.total and [round(value) for value in found.total],
+            "effect": found.effect and [round(value) for value in found.effect],
+            "visible": found.visible,
+            "channels": [
+                {
+                    "channel": name,
+                    "name": channel_name(name),
+                    "slot": i + 1 if i < 8 else 0,
+                    "usual": round(chosen.usual[name]),
+                    "plan": round(chosen.spend[name]),
+                    "real": [round(float(value)) for value in found.spend[name]],
+                    "away": name in found.away,
+                }
+                for i, name in enumerate(found.spend.columns)
+            ],
+        }
+
     async def report(self, request: Request) -> Response:
         """Report, to look at or to download."""
         client = request.path_params["client"]
@@ -361,10 +545,17 @@ class Api:
             raise FormError("Escribe el presupuesto")
         result = optimize_run(found, total, 1, limits, _model(str(found.folder)))
         write_report(found)
-        return self._comparison(result, found.config().currency)
+        return self._comparison(result, found.config().currency, found.config().margin)
 
     def what_if(self, client: str, run: str, body: dict[str, Any]) -> dict[str, Any]:
         """Effect of a plan written by the user."""
+        found = self._run(client, run)
+        config = found.config()
+        return self._comparison(
+            self._try(client, run, body.get("plan", {})), config.currency, config.margin
+        )
+
+    def _try(self, client: str, run: str, amounts: dict[str, Any]) -> Any:
         from mmm.optimization.budget import compare, usual_plan
         from mmm.pipeline import google_warning
 
@@ -372,7 +563,7 @@ class Api:
         model = _model(str(found.folder))
         usual = usual_plan(model)
         plan = usual.copy()
-        for name, amount in body.get("plan", {}).items():
+        for name, amount in amounts.items():
             value = _amount(amount)
             if name not in plan.index or value is None:
                 raise FormError("Escribe el gasto de cada canal")
@@ -380,14 +571,21 @@ class Api:
             plan[name] = usual[name] if value == round(usual[name]) else value
         result = compare(model, plan, usual, found.blockers())
         result.reasons.extend(google_warning(found, result))
-        return self._comparison(result, found.config().currency)
+        return result
 
     @staticmethod
-    def _comparison(result: Any, currency: str) -> dict[str, Any]:
+    def _comparison(result: Any, currency: str, margin: float | None) -> dict[str, Any]:
+        from mmm.optimization.budget import UNSURE, WORSE
+
         out = {"verdict": result.verdict, "reasons": result.reasons}
         if result.verdict == "bloqueado":  # numbers would be read as advice
             return out
         _, low, high = result.gain
+        profit = _profit(result, margin)
+        if profit is not None:  # selling less can earn more, so profit decides
+            out["reasons"] = [text for text in result.reasons if text not in (WORSE, UNSURE)]
+            good, bad = profit[0] > 0, profit[1] < 0
+            out["verdict"] = "recomendado" if good else "desaconsejado" if bad else "no concluyente"
         rows = [
             {
                 "name": channel_name(row["canal"]),
@@ -397,6 +595,8 @@ class Api:
                 "high": money(row["cambio_maximo"], currency),
                 "slot": i + 1 if i < 8 else 0,
                 "amounts": [row["gasto_actual"], row["gasto_nuevo"]],
+                "channel": row["canal"],
+                "change": [row["cambio_minimo"], row["cambio_maximo"]],
             }
             for i, row in enumerate(result.channels.to_dict("records"))
         ]
@@ -404,6 +604,9 @@ class Api:
             "low": money(low, currency),
             "high": money(high, currency),
             "probability": percent(result.probability),
+            "chance": result.probability,
+            "sales": [low, high],
+            "profit": profit,
             "channels": rows,
         }
 
@@ -420,12 +623,12 @@ def _unused_dates(form: ClientForm, dataset: Dataset) -> list[str]:
     ]
 
 
-def _files(form: ClientForm) -> set[str]:
-    names = {form.sales.file} if form.sales else set()
-    for source in form.sources.values():
-        names |= {name for name in (source.file, source.exchange_rate_file) if name}
-        names |= {part.file for part in source.more}
-    return names
+def _profit(result: Any, margin: float | None) -> tuple[float, float] | None:
+    """Change in profit per period: what the extra sales leave, less the extra spend."""
+    if margin is None:
+        return None
+    extra = float((result.channels["gasto_nuevo"] - result.channels["gasto_actual"]).sum())
+    return result.gain[1] * margin - extra, result.gain[2] * margin - extra
 
 
 def _amount(value: Any) -> float | None:

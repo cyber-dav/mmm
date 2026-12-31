@@ -200,6 +200,23 @@ class ExtraColumn(StrictModel):
     role: str = ""
 
 
+class Plan(StrictModel):
+    """Spend per period of each channel that the user wants to keep or to carry out."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=80)
+    created: str
+    # Analysis that it was made with.
+    run: str
+    spend: dict[str, float]
+    usual: dict[str, float]
+    # Expected change in sales per period, and in profit if the margin is known.
+    sales: tuple[float, float]
+    profit: tuple[float, float] | None = None
+    # First day of a plan that is being carried out. Without it, it is only an idea.
+    start: dt.date | None = None
+
+
 class ExtraForm(StrictModel):
     """Additional file: new customers, profit, regions, sales channels, emails or searches."""
 
