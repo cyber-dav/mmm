@@ -304,7 +304,7 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Hecho**
 - `tools/build_demo.py` junta las pantallas de la aplicación en un solo archivo. Son las mismas (`src/mmm/web/static`), así que un cambio de diseño se ve en las dos.
 - `tools/record_demo.py` graba los resultados de una tienda sintética, y `tools/demo/server.js` responde con ellos.
-- El reparto de presupuesto sí se calcula en la página, con el modelo guardado. Da las mismas cifras que Python en los tres casos comparados.
+- El reparto de presupuesto sí se calcula en la página, con el modelo guardado. Da las mismas cifras que Python en los dos casos comparados.
 - No abre archivos: al elegir uno, carga otro inventado.
 
 **Límites:** no ejecuta el modelo ni guarda nada. La revisión y el cálculo son una grabación.
