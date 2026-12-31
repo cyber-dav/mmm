@@ -12,14 +12,14 @@ import numpy as np
 import pandas as pd
 
 from mmm.config import ClientConfig
-from mmm.evaluation.checks import Check, passes
+from mmm.evaluation.checks import MIN_MEASURABLE, Check, passes
 from mmm.evaluation.sensitivity import CONFIDENT, order_probability
 from mmm.ingest.schema import DATE, SALES
 from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.reporting import charts
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
-from mmm.runs import Run
+from mmm.runs import GOOGLE, Run
 
 TEMPLATE = Path(__file__).with_name("template.html")
 CHECK_NAMES = {
@@ -71,6 +71,7 @@ def build_report(run: Run) -> str:
         "summary": _summary(run, config, model, budget),
         **_contributions(config, model),
         **_returns(model),
+        "google": _google(run),
         "curves": _curves(config, model),
         "budget": _budget(config, budget),
         "limitations": "".join(f"<li>{text}</li>" for text in _limitations(run)),
@@ -227,6 +228,46 @@ def _returns(model: PyMCMarketingMMM) -> dict[str, str]:
     names = [channel_name(str(row["canal"])) for row in table]
     header = ("Canal", "El siguiente euro", "De media (ROAS)")
     out["roas_table"] = _table(header, list(zip(names, *columns, strict=True)))
+    return out
+
+
+def _google(run: Run) -> str:
+    """Separate reading for Google, if the client has brand searches."""
+    if not (run.folder / GOOGLE).is_file():
+        return ""
+    reading = run.read_json(GOOGLE)
+    failed = [check["message"] for check in reading["checks"] if check["status"] == "fallo"]
+    out = "<h2>Google, medido aparte</h2>"
+    if failed or not passes(run.checks()):
+        reasons = "".join(f"<li>{escape(reason)}</li>" for reason in failed)
+        text = "Este cálculo no ha superado sus comprobaciones y no se muestran sus cifras."
+        if not failed:
+            text = "El análisis tiene comprobaciones sin superar y no se muestran estas cifras."
+        return f"{out}<p>{text}</p><ul>{reasons}</ul>"
+    rows = [
+        (
+            channel_name(row["canal"]),
+            f"{number(row['roas_marginal_minimo'], 1)} a {number(row['roas_marginal_maximo'], 1)}",
+            f"{number(row['roas_minimo'], 1)} a {number(row['roas_maximo'], 1)}",
+        )
+        for row in reading["channels"]
+    ]
+    small = [channel_name(row["canal"]) for row in reading["channels"] if not row["medible"]]
+    out += (
+        "<p>Quien busca la tienda por su nombre ya venía con intención de comprar. Este segundo "
+        "cálculo tiene en cuenta cuánta gente la busca, para no apuntar a Google ventas que "
+        "habrían llegado igual. <strong>Para Google, usa estas cifras en lugar de las "
+        "anteriores.</strong> No se pueden sumar a las de los demás canales.</p>"
+        f'<div class="scroll">{_table(("Canal", "El siguiente euro", "De media (ROAS)"), rows)}'
+        '</div><p class="note">En nuestras pruebas con tiendas inventadas, este cálculo se '
+        "equivoca menos con Google, pero todavía suele salir alto.</p>"
+    )
+    if small:
+        out += (
+            f"<p><strong>{escape(' y '.join(small))}:</strong> puede que venda menos del "
+            f"{percent(MIN_MEASURABLE)} del total, demasiado poco para medirlo bien. Toma sus "
+            "cifras como orientativas.</p>"
+        )
     return out
 
 

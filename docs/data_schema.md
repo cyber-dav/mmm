@@ -11,6 +11,7 @@
 | Promociones | Descuento de cada día: 0,2 es un 20 % | Muy recomendable |
 | Precio medio | Por día | Recomendable |
 | Falta de stock | Parte del catálogo agotada cada día: 0,2 es un 20 %. Mejor pesada por lo que vende cada producto | Muy recomendable si se pausan anuncios al agotarse |
+| Búsquedas de la marca | Cuánta gente busca la tienda por su nombre en Google, por semana. Sirve el índice de Google Trends, aunque en marcas pequeñas puede salir 0 | Recomendable si usa Google de marca |
 | Fechas comerciales | Días de cada año en que el cliente vende más y que no son festivo, con los previos de compra | Recomendable |
 | Visitas orgánicas | Por día, de Google Analytics | Recomendable |
 | Qué pasó | Roturas de stock, cambios de web, caídas del píxel, aperturas | Muy recomendable |
@@ -37,7 +38,9 @@ Una fila por día, o por semana empezando en lunes.
 | `<orgánico>_visitas` | Por ejemplo `organico_visitas` |
 | Controles | Con el nombre dado en la configuración: `promocion`, `precio_medio`... |
 
-Al pasar de días a semanas todo se suma, salvo los controles, que usan lo indicado en `aggregate` (por defecto, la media). Las semanas incompletas del principio y del final se descartan con un aviso.
+Las búsquedas de marca van en su propia columna, `busquedas_marca`, y se activan con `brand_searches`, en la configuración. No deben ponerse en `controls`: quitarían mérito a Meta y YouTube.
+
+Al pasar de días a semanas todo se suma, salvo las búsquedas de marca, que se promedian, y los controles, que usan lo indicado en `aggregate` (por defecto, la media). Las semanas incompletas del principio y del final se descartan con un aviso.
 
 Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anterior al Cyber Monday) y `navidad` (del 1 de diciembre al 5 de enero). Son la proporción de días del periodo que caen en esas fechas.
 

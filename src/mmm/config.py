@@ -51,6 +51,16 @@ class CommercialDateConfig(StrictModel):
     periods: list[DateRange] = Field(min_length=1)
 
 
+class BrandSearchConfig(StrictModel):
+    """How many people search for the shop by its name, for the separate Google reading.
+
+    ``column`` is in the sales file. Only its ups and downs matter, so an index is enough.
+    """
+
+    column: str = Field(default="busquedas_marca", pattern=NAME_PATTERN)
+    channels: list[str] = Field(min_length=1)
+
+
 class CampaignRule(StrictModel):
     """Sends campaigns whose name contains a text to a given channel."""
 
@@ -140,6 +150,7 @@ class ClientConfig(StrictModel):
     organic: list[str] = []
     controls: list[ControlConfig] = []
     commercial_dates: list[CommercialDateConfig] = []
+    brand_searches: BrandSearchConfig | None = None
     sales_file: str = "ventas.csv"
     # Original header to canonical name. If given, the rest of the columns are ignored.
     sales_columns: dict[str, str] = {}
@@ -162,6 +173,14 @@ class ClientConfig(StrictModel):
                 raise ValueError(f"Hay {label} repetidos en la configuración")
         if shared := set(self.channel_names) & set(self.organic):
             raise ValueError(f"Figuran a la vez como canal de pago y orgánico: {sorted(shared)}")
+        if self.brand_searches is not None:
+            if self.brand_searches.column in controls:
+                raise ValueError(
+                    f"«{self.brand_searches.column}» no puede estar también en «controls»: "
+                    "quitaría mérito a Meta y YouTube"
+                )
+            if unknown := set(self.brand_searches.channels) - set(self.channel_names):
+                raise ValueError(f"«brand_searches» usa canales sin definir: {sorted(unknown)}")
         for source in self.sources:
             for channel in [source.channel, *(rule.channel for rule in source.rules)]:
                 if channel not in self.channel_names:

@@ -47,6 +47,10 @@ commercial_dates: []
 #      - {start: 2025-05-05, end: 2025-05-11}
 #      - {start: 2026-05-04, end: 2026-05-10}
 
+# Cálculo aparte para Google: cuánta gente busca la tienda por su nombre. Sirve el índice
+# semanal de Google Trends. La columna va en el archivo de ventas. Alarga el cálculo.
+# brand_searches: {column: busquedas_marca, channels: [google_marca, google_generica]}
+
 sales_file: ventas.csv   # ventas, orgánico, controles y canales sin informe propio
 
 # Informes descargados de las plataformas. Las reglas separan campañas en canales.

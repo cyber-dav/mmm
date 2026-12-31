@@ -7,11 +7,11 @@ reported as it is: they must not be relaxed to pass.
 import numpy as np
 import pandas as pd
 
+from mmm.evaluation.checks import MIN_MEASURABLE
 from mmm.models.base import BaseMMM, interval
 from mmm.synthetic.generator import SyntheticData
 
-# Share of sales from which a channel can be expected to be measured.
-MEASURABLE = 0.05
+MEASURABLE = MIN_MEASURABLE
 MAX_CHANNEL_ERROR = 0.30
 MAX_CURVE_ERROR = 0.30
 MAX_TOTAL_ERROR = 0.20

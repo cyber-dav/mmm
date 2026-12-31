@@ -80,6 +80,17 @@ Se cargan en `experiments`, en la configuración del cliente. Cada uno añade al
 
 Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con efecto negativo: el modelo lo excluye de partida. Los límites de ROAS y de peso son criterio propio y no proceden de una referencia del sector.
 
+### Cálculo aparte para Google
+
+Quien busca la tienda por su nombre ya venía con intención de comprar. Si el modelo no lo sabe, apunta a Google ventas que habrían llegado igual. Si lo sabe, Meta y YouTube salen por debajo, porque parte de lo que venden llega a través de esas búsquedas. Una sola cuenta no puede acertar con los dos.
+
+- Con `brand_searches` en la configuración, se hace un segundo cálculo con las búsquedas de marca como factor. De él solo se leen los canales de Google, y sus cifras no se suman a las del cálculo general.
+- Los experimentos de otros canales no entran en ese cálculo.
+- Si no supera sus comprobaciones, el informe no muestra sus cifras.
+- El reparto de presupuesto sigue usando el cálculo general. Si el plan sube Google, se avisa.
+- En nueve tiendas inventadas, el error medio de Google genérico bajó del 93 % al 37 %, siempre por exceso. Google de marca sigue sin medirse bien. Detalle en [la prueba](research/dag_two_readings.md).
+- El cálculo aparte para Meta no está incluido: acierta más si su presupuesto es fijo, pero bastante menos si sube cuando hay más demanda.
+
 ### Reparto de presupuesto
 
 - Cada plan se juzga por las ventas por periodo que alcanza cuando se mantiene el tiempo suficiente para que actúe el arrastre. Se maximizan ventas, no beneficio, y el presupuesto total viene dado.
@@ -99,6 +110,6 @@ Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con e
 
 - Si el gasto sube cuando ya se iba a vender más, el modelo se lo atribuye al canal.
 - Canales que suben y bajan siempre juntos no se pueden separar sin experimentos.
-- No se modelan interacciones entre canales, por ejemplo que YouTube aumente las búsquedas en Google.
+- El cálculo general no recoge que un canal ayude a otro, por ejemplo que YouTube aumente las búsquedas en Google.
 - Un canal con muy pocas ventas atribuibles, alrededor del 1 o 2 % del total, no se puede medir bien: el resultado depende sobre todo del supuesto de partida.
 - No admite datos por zona.

@@ -6,12 +6,13 @@ from pathlib import Path
 from mmm.config import ClientConfig
 from mmm.evaluation.backtest import backtest, backtest_check
 from mmm.evaluation.checks import Check, fit_check, plausibility_checks, sampling_checks
+from mmm.evaluation.google import google_config, google_reading
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
 from mmm.ingest.build import Dataset
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
 from mmm.optimization.budget import Comparison, Limits, optimize
 from mmm.reporting.report import build_report
-from mmm.runs import BACKTEST, FIT, SENSITIVITY, Run
+from mmm.runs import BACKTEST, FIT, GOOGLE, SENSITIVITY, Run
 
 # Enough to try the tool; its results are marked as not valid.
 QUICK = SamplerSettings(chains=2, cores=2, draws=100, tune=200, target_accept=0.8)
@@ -24,7 +25,8 @@ def _silent(_: str) -> None:
 
 def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool) -> Run:
     """Fit the model, save it as a new run and check the calculation."""
-    model = PyMCMarketingMMM(config, sampler=QUICK if quick else None).fit(dataset.table)
+    sampler = QUICK if quick else None
+    model = PyMCMarketingMMM(config, sampler=sampler).fit(dataset.table)
     run = Run.create(runs_dir, config, dataset, model, draft=quick)
     checks = [
         *sampling_checks(model),
@@ -35,6 +37,9 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     model.contributions().to_csv(run.folder / "contributions.csv", index=False)
     model.roas().to_csv(run.folder / "roas.csv", index=False)
     model.response_curves().to_csv(run.folder / "response_curves.csv", index=False)
+    if config.brand_searches is not None:
+        second = PyMCMarketingMMM(google_config(config), sampler=sampler).fit(dataset.table)
+        run.write_json(GOOGLE, google_reading(second, config))
     return run
 
 
@@ -77,6 +82,7 @@ def optimize_run(
 ) -> Comparison:
     """Find the best split of a budget and add it to the run."""
     result = optimize(model or run.model(), budget / periods, limits, run.blockers())
+    result.reasons.extend(_google_warning(run, result))
     run.write_json(
         "budget.json",
         {
@@ -91,6 +97,20 @@ def optimize_run(
         },
     )
     return result
+
+
+def _google_warning(run: Run, result: Comparison) -> list[str]:
+    """Warn when the plan gives Google more money, since the main fit tends to overrate it."""
+    searches = run.config().brand_searches
+    if searches is None or result.verdict == "bloqueado":
+        return []
+    rows = result.channels[result.channels["canal"].isin(searches.channels)]
+    if rows["gasto_nuevo"].sum() <= rows["gasto_actual"].sum() * 1.01:
+        return []
+    return [
+        "El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de "
+        "más. Compáralo con el cálculo propio de Google antes de mover dinero"
+    ]
 
 
 def write_report(run: Run) -> Path:

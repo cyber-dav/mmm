@@ -265,3 +265,22 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Pruebas:** 179 rápidas y las dos lentas que cubren la aplicación y los comandos pasan. No se han repetido las otras lentas porque el modelo no ha cambiado; la del examen de la fase 4 sigue en rojo. `ruff` y `mypy` sin errores. Pantallas revisadas en ordenador y a 390 píxeles de ancho. **No se ha vuelto a probar en Windows.**
 
 **Estado:** entregada, a falta de la revisión de Gema.
+
+## Mapa de influencias (2026-12-31)
+
+**Plan:** dibujar qué influye en qué, preparar los cambios que aconseja y probar con tiendas inventadas si conviene calcular Meta y Google por separado.
+
+**Hecho**
+- Fechas comerciales por cliente (`commercial_dates`), falta de stock como factor y plantilla con Google de marca, Google genérico y Demand Gen separados.
+- Tiendas inventadas donde Meta genera búsquedas de marca y hay una demanda que no está en los datos (`src/mmm/synthetic/brand_search.py`).
+- [Prueba de las dos lecturas](research/dag_two_readings.md), 36 cálculos.
+- Cálculo aparte para Google (`brand_searches`), con su apartado en el informe y un aviso si un reparto sube Google.
+
+**Sin hacer**
+- La aplicación todavía no permite indicar búsquedas de marca, stock ni fechas comerciales. Solo por configuración.
+- El reparto de presupuesto sigue usando el cálculo general. En las tiendas donde Meta generaba búsquedas, puso por delante a Google cuando rendía más Meta.
+- No se ha probado con datos de clientes.
+
+**Pruebas:** pasan las 192 rápidas y las 3 lentas que cubren los comandos, la aplicación y el cálculo de Google. No se han repetido las otras lentas porque el modelo no ha cambiado; la del examen de la fase 4 sigue en rojo. `ruff` y `mypy` sin errores.
+
+**Estado:** cerrada, a falta de llevarlo a la aplicación.

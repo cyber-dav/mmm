@@ -14,6 +14,8 @@ from mmm.models.base import BaseMMM
 Status = Literal["ok", "aviso", "fallo"]
 MAX_RHAT = 1.01
 MIN_ESS = 400
+# Share of sales from which a channel can be expected to be measured.
+MIN_MEASURABLE = 0.05
 # With 90 % intervals, how many periods may fall inside without raising suspicion.
 COVERAGE = (0.8, 0.98)
 

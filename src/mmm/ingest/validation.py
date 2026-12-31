@@ -97,6 +97,11 @@ def _structure(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
         elif column not in controls and (values < 0).any():
             day = dates[values < 0].iloc[0].date()
             issues.append(Issue("error", "negative", f"«{column}» es negativo el {day}"))
+    if config.brand_searches and table[config.brand_searches.column].nunique() < 2:
+        name = config.brand_searches.column
+        issues.append(
+            Issue("error", "constant_searches", f"«{name}» no cambia nunca. Revisa los datos")
+        )
     return issues
 
 

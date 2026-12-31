@@ -17,6 +17,7 @@ from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 
 PACKAGE = "mmm-tool"
 FIT, BACKTEST, SENSITIVITY = "fit", "backtest", "sensitivity"
+GOOGLE = "google.json"
 
 
 MISSING = {

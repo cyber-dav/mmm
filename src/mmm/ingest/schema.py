@@ -30,10 +30,13 @@ def required_columns(config: ClientConfig) -> list[str]:
         *(media_column(name, SPEND) for name in config.channel_names),
         *(media_column(name, ORGANIC_METRIC) for name in config.organic),
         *(control.name for control in config.controls),
+        *([config.brand_searches.column] if config.brand_searches else []),
     ]
 
 
 def aggregation(config: ClientConfig, columns: list[str]) -> dict[str, str]:
     """How each column is combined when going from days to weeks."""
-    controls = {control.name: control.aggregate for control in config.controls}
+    controls: dict[str, str] = {c.name: c.aggregate for c in config.controls}
+    if config.brand_searches:
+        controls[config.brand_searches.column] = "mean"
     return {column: controls.get(column, "sum") for column in columns}
