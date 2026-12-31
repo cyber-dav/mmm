@@ -31,6 +31,22 @@ class BaseMMM(ABC):
         """Predict sales for the periods right after training."""
 
     @abstractmethod
+    def fitted_values(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales that the model would have expected in each training period."""
+
+    @abstractmethod
+    def sampling_quality(self) -> dict[str, float]:
+        """Worst ``rhat`` and ``ess`` of the parameters, and number of ``divergences``."""
+
+    @abstractmethod
+    def control_effects(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales per period at the highest value of each non-media variable."""
+
+    @abstractmethod
+    def roas_draws(self, increase: float = 0.01) -> tuple[Array, Array]:
+        """Draws of average and marginal ROAS, with one column per channel."""
+
+    @abstractmethod
     def media_draws(self, spend: pd.DataFrame | None = None) -> Array:
         """Sales caused by each channel under a spend plan.
 

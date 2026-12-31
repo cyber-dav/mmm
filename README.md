@@ -2,7 +2,7 @@
 
 Herramienta de Marketing Mix Model para una agencia con varias cuentas de ecommerce. Estima cuánto aporta cada canal a las ventas y ayuda a repartir el presupuesto.
 
-> **Estado: en construcción (fase 3).** Ya revisa datos y calcula el modelo desde Python, pero falta el examen de fiabilidad y todavía no hay informe. Consulta [docs/PROGRESS.md](docs/PROGRESS.md).
+> **Estado: en construcción (fase 4).** Ya revisa datos, calcula el modelo y lo comprueba desde Python. **No aprueba el examen de fiabilidad**: los ROAS medios suelen salir inflados. Todavía no hay informe. Consulta [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Instalación
 
@@ -20,7 +20,7 @@ Qué datos hacen falta y dónde ponerlos: [docs/data_schema.md](docs/data_schema
 
 ```bash
 uv run pytest -m "not slow"   # pruebas rápidas
-uv run pytest                 # todas
+uv run pytest                 # todas; test_recovery falla, ver docs/PROGRESS.md
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pre-commit install     # revisa el código antes de cada commit
 ```

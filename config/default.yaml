@@ -26,8 +26,8 @@ organic: [organico]
 
 # Otros factores que mueven las ventas. aggregate = cómo pasar de días a semanas.
 controls:
-  - {name: promocion, aggregate: mean}
-  - {name: precio_medio, aggregate: mean}
+  - {name: promocion, aggregate: mean, expected_sign: positive}
+  - {name: precio_medio, aggregate: mean, expected_sign: negative}
 
 sales_file: ventas.csv   # ventas, orgánico, controles y canales sin informe propio
 
@@ -46,3 +46,11 @@ sources:
 # perdieron 900 de ventas semanales, con un error de 300.
 experiments: []
 #  - {channel: tiktok, spend: 1800, spend_change: -1800, sales_change: -900, sales_error: 300}
+
+# Límites a partir de los cuales un resultado se marca como sospechoso.
+review:
+  max_channel_share: 0.4   # parte de las ventas que puede explicar un solo canal
+  min_roas: 0.2
+  max_roas: 20
+  holdout_periods: 13      # semanas reservadas para comprobar la predicción
+  max_wmape: 0.15          # error máximo admitido al predecirlas

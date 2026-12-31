@@ -126,3 +126,54 @@ Error en la contribución total de cada canal según los priors usados:
 - Su coste: infla más el canal pequeño. En las tiendas normales, el error típico de TikTok pasa del 109 % al 190 %.
 
 Gema aprobó `roas_wide` para todos los clientes el 2026-12-30. La comparación de cuatro conjuntos de más arriba no lo incluye. Con el ajuste definitivo, dos tiendas nuevas dieron 0 divergencias y R-hat por debajo de 1,01.
+
+## Fase 4: evaluación (2026-12-30)
+
+**Plan:** programar las comprobaciones obligatorias, fijar los límites del examen antes de hacerlo y examinar el modelo definitivo con tiendas nuevas.
+
+**Hecho**
+- Comprobaciones de cálculo, ajuste, plausibilidad, predicción y sensibilidad en `src/mmm/evaluation/`. Todavía no están conectadas a ningún comando: corresponde a la fase 6.
+- Examen con 18 tiendas de semillas nuevas (`notebooks/phase4_exam.py`, resultados en `docs/research/data/phase4_exam/`).
+
+### El modelo NO aprueba el examen
+
+Límites fijados de antemano: error máximo del 30 % en contribución, ROAS y curva de los canales con al menos un 5 % de las ventas; 20 % en el total de la publicidad; y la verdad dentro del rango en todos los canales.
+
+| Tienda | Aprueba |
+|---|---|
+| Favorable, tres años | 2 de 3 |
+| Dos años | 2 de 3 |
+| Canales que se mueven a la vez | 2 de 3 |
+| Gasto que sigue a la demanda | 0 de 3 |
+| Un canal que no aporta nada | 0 de 3 |
+| Arranque lento | 0 de 3 |
+| **Total** | **6 de 18** |
+
+La prueba automática `tests/test_recovery.py`, con la tienda favorable y semilla 42, **también falla**: +36 % en Google. Se deja en rojo, sin cambiar la semilla ni los límites.
+
+**Qué falla y qué no**
+
+| Medida | Resultado |
+|---|---|
+| ROAS medio, canales con al menos un 5 % de las ventas | Error típico del 17 %, más a menudo por exceso. 24 de 36 dentro del 30 % |
+| ROAS medio, todos los canales | Error típico del 32 % |
+| ROAS medio de TikTok, 1 o 2 % de las ventas | Más del triple del real de media |
+| Verdad dentro del rango del 90 % | ROAS: 69 de 69. ROAS marginal: 68 de 69 |
+| ROAS marginal, todos los canales | Error típico del 15 %, sin inflar de forma sistemática |
+| Cálculo (R-hat, muestras, divergencias) | 17 de 18 bien; una tienda tuvo 1 divergencia |
+
+- El error está sobre todo en cuánto habría vendido la tienda sin publicidad, una situación que nunca aparece en los datos. El efecto de gastar algo más o menos se mide mejor.
+
+**Predicción de 13 semanas no vistas**, tres fechas por tienda, una semilla: WMAPE entre 3,5 y 5,5 %, frente a entre 5,9 y 13,8 % de repetir el año anterior. R² entre 0,72 y 0,89, salvo en primavera: -0,27 y 0,32, con ventas muy estables. Predecir bien no demuestra que el reparto entre canales sea correcto.
+
+**Sensibilidad:** en las dos tiendas probadas el modelo no llega a ordenar ningún par de canales con un 90 % de confianza. No hay conclusión que se pueda invertir: el resultado es «no concluyente». Con clientes reales será frecuente.
+
+**Con experimentos:** se simuló apagar Meta y Google, con un 15 % de error de medida, en las seis tiendas de «gasto que sigue a la demanda» y «arranque lento». El error medio de esos dos canales baja del 50 % al 18 %. A cambio, en 3 de 12 casos la verdad quedó fuera del rango, y solo una de las seis tiendas aprueba el examen completo, porque los canales pequeños siguen sin medirse. Tres de los seis cálculos tuvieron entre 2 y 4 divergencias.
+
+**Probado y no adoptado:** resumir con la mediana en lugar de la media, en 20 tiendas nuevas. El exceso típico baja del 40 al 13 %, pero el error típico apenas cambia, del 41 al 37 %, y no aprueban más tiendas en el total.
+
+**Limitado:** la predicción y la sensibilidad se han probado con una sola semilla. No se han contrastado los ROAS con referencias del sector: las que publican las plataformas no miden incrementalidad.
+
+**Pruebas:** 133 de 134 pasan. Falla la del examen. `ruff` y `mypy` sin errores. Cobertura del 98 %, y del 96 % o más en cada archivo de `features`, `models` y `evaluation`.
+
+**Estado:** cerrada con el examen suspendido. Pendiente de que Gema decida cómo seguir.

@@ -27,6 +27,7 @@ class ControlConfig(StrictModel):
 
     name: str = Field(pattern=NAME_PATTERN)
     aggregate: Literal["mean", "sum", "max"] = "mean"
+    expected_sign: Literal["positive", "negative"] | None = None
 
 
 class CampaignRule(StrictModel):
@@ -83,6 +84,16 @@ class ExperimentConfig(StrictModel):
         return self
 
 
+class ReviewConfig(StrictModel):
+    """Limits that make a result suspicious. They warn; they never change the model."""
+
+    max_channel_share: float = Field(default=0.4, gt=0, le=1)
+    min_roas: float = Field(default=0.2, ge=0)
+    max_roas: float = Field(default=20, gt=0)
+    holdout_periods: int = Field(default=13, gt=0)
+    max_wmape: float = Field(default=0.15, gt=0)
+
+
 class ClientConfig(StrictModel):
     """Everything that changes from one client to another."""
 
@@ -102,6 +113,7 @@ class ClientConfig(StrictModel):
     sales_file: str = "ventas.csv"
     sources: list[SourceConfig] = []
     experiments: list[ExperimentConfig] = []
+    review: ReviewConfig = ReviewConfig()
 
     @model_validator(mode="after")
     def _consistent_names(self) -> Self:

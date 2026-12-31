@@ -4,7 +4,7 @@
 
 | Fecha | Decisión | Propuesta | Motivo |
 |---|---|---|---|
-| - | Ninguna | - | - |
+| 2026-12-30 | Cómo seguir con el examen suspendido | Continuar, dando siempre rangos y sin recomendar cuando no haya conclusión | El ROAS medio sale inflado, pero los rangos y el ROAS marginal son fiables en las pruebas |
 
 ## Tomadas
 

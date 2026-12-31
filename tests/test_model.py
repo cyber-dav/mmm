@@ -60,6 +60,18 @@ def test_curves_start_at_zero_and_flag_extrapolation(model: PyMCMarketingMMM) ->
         assert curve["observado"].tolist() == [True, True, False]
 
 
+def test_diagnostics_come_from_the_training_period(
+    model: PyMCMarketingMMM, shop: SyntheticData
+) -> None:
+    fitted = model.fitted_values()
+    sales = shop.table["ventas"].iloc[:TRAIN]
+
+    assert np.corrcoef(fitted["media"], sales)[0, 1] > 0.9
+    assert set(model.sampling_quality()) == {"rhat", "ess", "divergences"}
+    effects = model.control_effects().set_index("variable")
+    assert effects.loc["black_friday", "minimo"] > 0
+
+
 def test_prediction_survives_saving(
     model: PyMCMarketingMMM, shop: SyntheticData, tmp_path: Path
 ) -> None:

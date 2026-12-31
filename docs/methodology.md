@@ -67,6 +67,19 @@ Resultado de compararlo con otros tres conjuntos: [PROGRESS.md](PROGRESS.md), fa
 
 Se cargan en `experiments`, en la configuración del cliente. Cada uno añade al modelo una observación: el cambio de ventas medido al pasar de un gasto a otro, con su error. El modelo compara ese dato con su curva en régimen estable, así que el experimento debe durar lo bastante para recoger el arrastre. Las cantidades son por periodo, semana o día.
 
+### Comprobaciones antes de enseñar un resultado
+
+| Comprobación | Límite | Si no se cumple |
+|---|---|---|
+| R-hat, muestras efectivas y divergencias | Menos de 1,01; 400 o más; 0 | Fallo |
+| Ventas simuladas frente a reales | Entre el 80 y el 98 % de los periodos dentro del rango del 90 % | Aviso |
+| Predicción de periodos no vistos (WMAPE) | 15 %, y mejor que repetir el año anterior | Fallo; o aviso si solo falla lo segundo |
+| Signo de promociones y precio | El indicado en `expected_sign` | Fallo |
+| Peso de un canal y ROAS | Los de `review` | Aviso |
+| Otros supuestos y ventanas de arrastre | Ningún par de canales ordenado con un 90 % de confianza debe invertirse | Fallo |
+
+Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con efecto negativo: el modelo lo excluye de partida. Los límites de ROAS y de peso son criterio propio y no proceden de una referencia del sector.
+
 ### Limitaciones conocidas
 
 - Si el gasto sube cuando ya se iba a vender más, el modelo se lo atribuye al canal.

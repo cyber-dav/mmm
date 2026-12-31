@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
 
+import arviz as az
 import numpy as np
 import pandas as pd
 from pymc_marketing.mmm import MMM, HillSaturation
@@ -109,17 +110,57 @@ class PyMCMarketingMMM(BaseMMM):
 
     def predict(self, future: pd.DataFrame, level: float = LEVEL) -> pd.DataFrame:
         """Predict sales for the periods right after training."""
+        return self._predictive(future[DATE], self._inputs(future), True, level)
+
+    def fitted_values(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales that the model would have expected in each training period."""
+        data = self.idata["constant_data"].to_dataset()
+        controls = data["control_data"].transpose("date", "control").to_pandas()
+        inputs = pd.concat(
+            [
+                pd.DataFrame({DATE: pd.to_datetime(data["date"].to_numpy())}),
+                self._training_spend(),
+                controls.reset_index(drop=True),
+            ],
+            axis=1,
+        )
+        return self._predictive(inputs[DATE], inputs, False, level)
+
+    def _predictive(
+        self, dates: pd.Series, inputs: pd.DataFrame, after_training: bool, level: float
+    ) -> pd.DataFrame:
         samples = self._fitted().sample_posterior_predictive(
-            self._inputs(future),
-            include_last_observations=True,
+            inputs,
+            include_last_observations=after_training,
             extend_idata=False,
             random_seed=self.config.seed,
             progressbar=False,
         )
-        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(future), -1)
+        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(dates), -1)
         rows = [interval(row * self._sales_scale(), level) for row in draws]
         out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
-        out.insert(0, DATE, future[DATE].to_numpy())
+        out.insert(0, DATE, dates.to_numpy())
+        return out
+
+    def sampling_quality(self) -> dict[str, float]:
+        """Worst ``rhat`` and ``ess`` of the parameters, and number of ``divergences``."""
+        posterior = self.idata["posterior"].to_dataset()
+        prefixes = ("adstock_", "saturation_", "gamma_control", "gamma_fourier")
+        names = [str(v) for v in posterior.data_vars if str(v).startswith(prefixes)]
+        chosen = posterior[[*names, "intercept_contribution", "y_sigma"]]
+        return {
+            "rhat": float(az.rhat(chosen).max().to_array().max()),
+            "ess": float(az.ess(chosen).min().to_array().min()),
+            "divergences": float(self.idata["sample_stats"]["diverging"].sum()),
+        }
+
+    def control_effects(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales per period at the highest value of each non-media variable."""
+        draws = self.idata["posterior"]["gamma_control"].transpose("control", ...)
+        values = draws.to_numpy().reshape(draws.sizes["control"], -1) * self._sales_scale()
+        rows = [interval(row, level) for row in values]
+        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
+        out.insert(0, "variable", draws["control"].to_numpy())
         return out
 
     def media_draws(self, spend: pd.DataFrame | None = None) -> Array:

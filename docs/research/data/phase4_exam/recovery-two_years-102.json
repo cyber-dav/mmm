@@ -1,0 +1,61 @@
+{
+ "kind": "recovery",
+ "scenario": "two_years",
+ "seed": 102,
+ "quality": {
+  "rhat": 1.0027901433596236,
+  "ess": 1799.3758770658908,
+  "divergences": 0.0
+ },
+ "failures": [
+  "google_ads: error del +40% en contribución y ROAS",
+  "google_ads: error del 41% en la curva"
+ ],
+ "fit": "El 94% de los periodos cae dentro del rango del 90 % que el modelo esperaba",
+ "rows": [
+  {
+   "canal": "meta_ads",
+   "peso_real": 0.1429867599,
+   "contribucion_real": 1902611.583701093,
+   "contribucion": 1574847.5668707537,
+   "error": -0.1722705883,
+   "dentro": true,
+   "error_curva": 0.1524720431,
+   "error_marginal": -0.4029112338,
+   "marginal_dentro": false
+  },
+  {
+   "canal": "google_ads",
+   "peso_real": 0.1091034773,
+   "contribucion_real": 1451753.5735380747,
+   "contribucion": 2028218.6347903218,
+   "error": 0.3970818958,
+   "dentro": true,
+   "error_curva": 0.4052300595,
+   "error_marginal": 0.1476566497,
+   "marginal_dentro": true
+  },
+  {
+   "canal": "youtube",
+   "peso_real": 0.0371643263,
+   "contribucion_real": 494516.259505334,
+   "contribucion": 467344.5413608684,
+   "error": -0.0549460561,
+   "dentro": true,
+   "error_curva": 0.1043887902,
+   "error_marginal": -0.3792642712,
+   "marginal_dentro": true
+  },
+  {
+   "canal": "tiktok",
+   "peso_real": 0.0169812829,
+   "contribucion_real": 225956.4838267656,
+   "contribucion": 321438.3638468089,
+   "error": 0.4225675599,
+   "dentro": true,
+   "error_curva": 0.4768717174,
+   "error_marginal": -0.2454765843,
+   "marginal_dentro": true
+  }
+ ]
+}
