@@ -1,46 +1,49 @@
 """Whether the reading of new customers is right, on synthetic shops.
 
-Usage: python notebooks/customers_trial.py FOLDER_OF_ADVICE_TRIAL OUTPUT_FOLDER
-Reuses the fits of all sales made by advice_trial.py.
+Usage: python notebooks/customers_trial.py FOLDER_OF_ADVICE_TRIAL OUTPUT.csv
+Uses the fits of all sales made by advice_trial.py.
 """
 
-import json
 import sys
-import warnings
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from advice_trial import SAMPLER, SCENARIOS, SEEDS, name
+import pandas as pd
+from advice_trial import SCENARIOS, SEEDS, name
 
-from mmm.evaluation.customers import customers_config, customers_reading, customers_table
+from mmm.evaluation.customers import customers_reading
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.synthetic import generate
 from mmm.synthetic.customers import NEW_BY_CHANNEL, with_customers
 
-
-def one(job: tuple[Path, Path, str, int]) -> None:
-    """Fit sales to new customers and compare the reading with the truth."""
-    fits, output, scenario, seed = job
-    target = output / f"{scenario}-{seed}.json"
-    if target.is_file():
-        return
-    warnings.filterwarnings("ignore")
-    truth = with_customers(generate(scenario, seed))
-    config, table = truth.shop.config, truth.shop.table
-    main = PyMCMarketingMMM.load(fits / name(scenario, seed, False))
-    second = PyMCMarketingMMM(customers_config(config), sampler=SAMPLER)
-    second.fit(customers_table(table))
-    found = customers_reading(second, main, table, config)
-    for row in found["channels"]:
-        row["real"] = truth.roas[row["canal"]]
-        row["parte_real"] = NEW_BY_CHANNEL[row["canal"]]
-    target.write_text(json.dumps(found, default=float))
-    print(target.stem, flush=True)
-
-
 if __name__ == "__main__":
-    fits, output = Path(sys.argv[1]), Path(sys.argv[2])
-    output.mkdir(parents=True, exist_ok=True)
-    jobs = [(fits, output, scenario, seed) for seed in SEEDS for scenario in SCENARIOS]
-    with ProcessPoolExecutor(4) as pool:
-        list(pool.map(one, jobs))
+    fits, rows = Path(sys.argv[1]), []
+    for seed in SEEDS:
+        for scenario in SCENARIOS:
+            truth = with_customers(generate(scenario, seed))
+            model = PyMCMarketingMMM.load(fits / name(scenario, seed, False))
+            found = customers_reading(model, truth.shop.table, truth.shop.config)
+            for row in found["channels"]:
+                rows.append(
+                    {
+                        "scenario": scenario,
+                        "seed": seed,
+                        "share": found["new_share"],
+                        "roas_real": truth.roas[row["canal"]],
+                        "parte_real": NEW_BY_CHANNEL[row["canal"]],
+                        **row,
+                    }
+                )
+    table = pd.DataFrame(rows)
+    table.to_csv(sys.argv[2], index=False)
+    table["inside"] = table["parte_real"].between(
+        table["parte_nuevos_minimo"], table["parte_nuevos_maximo"]
+    )
+    table["roas_inside"] = table["roas_real"].between(table["roas_minimo"], table["roas_maximo"])
+    table["truth"] = (table["parte_real"] > table["share"]).map(
+        {True: "mas_nuevos", False: "menos_nuevos"}
+    )
+    columns = ["parte_real", "parte_nuevos", "parte_nuevos_minimo", "parte_nuevos_maximo"]
+    columns += ["inside", "roas_real", "roas", "roas_inside"]
+    print(table.groupby("canal")[columns].mean().round(2).to_string())
+    print(table.groupby(["resultado", "truth"]).size())
+    print(table.groupby(["canal", "resultado"]).size().unstack(fill_value=0))
