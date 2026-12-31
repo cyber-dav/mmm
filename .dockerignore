@@ -1,0 +1,7 @@
+# Only what is needed to install. Client data and keys must never end up in an image.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__

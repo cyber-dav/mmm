@@ -1,0 +1,7 @@
+{$DOMINIO} {
+	request_body {
+		max_size 60MB
+	}
+	encode
+	reverse_proxy app:8420
+}

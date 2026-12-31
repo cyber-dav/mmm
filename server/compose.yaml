@@ -1,0 +1,35 @@
+# The application, the daily download and HTTPS. See INSTALAR.md
+name: mmm
+x-app: &app
+  image: mmm
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes: ["datos:/datos"]
+services:
+  app:
+    <<: *app
+    build: { context: .., dockerfile: server/Dockerfile }
+    environment:
+      DOMINIO: ${DOMINIO:?Escribe el nombre del servidor en server/.env}
+      # Only Caddy can reach it, since no port is published.
+      FORWARDED_ALLOW_IPS: "*"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os, urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8420/healthz', headers={'Host': os.environ['DOMINIO']}))\""]
+      interval: 30s
+      start_period: 60s
+  actualizar:
+    <<: *app
+    depends_on: { app: { condition: service_healthy } }
+    command: ["mmm", "sync", "--every", "24"]
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificados:/data"]
+    depends_on: [app]
+volumes:
+  datos:
+  certificados:
