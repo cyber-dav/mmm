@@ -263,3 +263,41 @@ def open_app(
     if browser:
         threading.Timer(1.5, webbrowser.open, [address]).start()
     uvicorn.run(create_app(root), host="127.0.0.1", port=port, log_level="warning")
+
+
+@app.command("sync")
+def sync(
+    root: Annotated[Path, typer.Option(help="Carpeta donde se guardan los datos")] = Path("."),
+    client: Annotated[str | None, typer.Option(help="Solo este cliente")] = None,
+    every: Annotated[
+        int, typer.Option(min=0, help="Repetir cada tantas horas. Con 0, solo una vez")
+    ] = 0,
+) -> None:
+    """Descarga los datos nuevos de las plataformas conectadas. No calcula nada."""
+    import time
+
+    from mmm.connect.service import Connector
+    from mmm.web.workspace import Workspace
+
+    connector = Connector(Workspace(root))
+    while True:
+        failed = False
+        for name in [client] if client else [form.client for form in connector.space.clients()]:
+            try:
+                if not connector.load(name).services:
+                    continue
+                status = connector.refresh(name)
+            except ValueError as error:
+                typer.echo(f"{name}: {error}", err=True)
+                failed = True
+                continue
+            for service in status["services"].values():
+                if service["connected"] or service["problem"]:
+                    done = "actualizado" if service.get("ok") else "con problemas"
+                    typer.echo(f"{name}, {service['name']}: {done}")
+                    failed |= not service.get("ok")
+                    for message in service.get("messages", []):
+                        typer.echo(f"  - {message}")
+        if not every:
+            raise typer.Exit(code=int(failed))
+        time.sleep(every * 3600)
