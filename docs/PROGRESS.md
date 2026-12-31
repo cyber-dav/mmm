@@ -405,3 +405,18 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - En la versión de prueba, apuntar una prueba no cambia el resultado, porque está grabado.
 
 **En Windows (2026-12-31):** la aplicación se abre, calcula la tienda de ejemplo y pasa las 237 pruebas rápidas en un servidor de GitHub con Windows, con el commit a492f21. Al descomprimir la versión nueva sobre la anterior, un cliente ya creado conserva sus archivos y su análisis (comprobado en Linux). No se ha probado en un ordenador doméstico.
+
+## Datos nuevos, conexiones y versión en línea (2026-12-31)
+
+**Hecho**
+- Entrada por archivo de clientes nuevos, coste y beneficio, ventas y gasto por zona, ventas por canal de venta, correos, búsquedas de Google Trends y descuentos de Shopify. También Excel. Formatos en [data_schema.md](data_schema.md).
+- `connect/`: descarga desde Shopify, Google Ads y Meta, con permiso, elección de cuenta y actualización. `mmm sync` lo hace sin abrir la aplicación.
+- `web/online.py` y `web/users.py`: usuarios, contraseñas, límite de intentos y clientes que cada lector puede ver.
+- `server/`: instalación con Docker. Probada de principio a fin en una máquina de pruebas: usuario nuevo, entrada por HTTPS con un certificado de prueba, tienda inventada y cálculo rápido.
+
+**Límites**
+- Las conexiones solo se han probado con respuestas inventadas a partir de la documentación. No se ha conectado ninguna cuenta real. Lo menos seguro: el formato exacto de las filas de Shopify, si admite una dirección de vuelta en `http://localhost`, y el acceso de Meta a cuentas de otras empresas.
+- Con las ventas conectadas a Shopify no entra el gasto que hoy va como columna del archivo de ventas, como el de TikTok.
+- Los títulos en español de los informes nuevos de Shopify, Klaviyo y los informes por región no se han comprobado con archivos reales.
+- No hay segundo paso al entrar. La versión en línea no ha pasado una revisión de seguridad externa.
+- El cifrado de claves de Windows no se ha probado en un Windows.

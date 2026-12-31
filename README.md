@@ -48,6 +48,8 @@ El último comando indica dónde está el informe: un solo archivo HTML que se a
 | `mmm optimize --budget 100000 --constraints "meta_ads=20000:50000,tiktok=:10000"` | Repartir un presupuesto, con un mínimo y un máximo por canal |
 | `mmm what-if --spend "tiktok=0"` | Simular un cambio de gasto |
 | `mmm report` | Crear el informe |
+| `mmm sync` | Descargar los datos de las plataformas conectadas. Solo probado con respuestas simuladas |
+| `mmm serve`, `mmm users` | Versión en línea con usuarios. Cómo instalarla: [server/INSTALAR.md](server/INSTALAR.md) |
 
 Cada análisis se guarda en `runs/<cliente>/` con su configuración, una huella de los datos y la versión del código, para poder repetirlo.
 
