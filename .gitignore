@@ -19,3 +19,4 @@ data/synthetic/*
 !data/synthetic/.gitkeep
 # Real client configs stay local
 config/clients/
+.tools/

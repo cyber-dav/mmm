@@ -31,3 +31,6 @@
 | 2026-12-31 | Una comprobación sin hacer cuenta como fallo: el informe se marca como «No entregar al cliente» y el reparto se bloquea | Evita entregar un análisis a medias |
 | 2026-12-31 | El informe usa una plantilla propia, sin dependencias nuevas | Un solo archivo que se abre sin conexión |
 | 2026-12-31 | El informe avisa de que superar las comprobaciones no demuestra que el reparto sea exacto | En el recorrido completo, el rango de Meta no contenía el valor real y ninguna comprobación lo detectó |
+| 2026-12-31 | Aplicación solo en el ordenador de Gema, sin internet ni contraseña (decidido por Gema) | Los datos de clientes no salen de su equipo. Para compartirla con el equipo harán falta usuarios y un servidor |
+| 2026-12-31 | Interfaz propia con `starlette`, `uvicorn` y `python-multipart` | Dependencias ligeras, licencias BSD y Apache, instaladas solo en el proyecto. Reutiliza los gráficos del informe |
+| 2026-12-31 | En la aplicación, el arrastre dura hasta 8 semanas, o 28 días si se analiza por días | Una ventana de 56 días haría el cálculo mucho más lento. Es criterio propio, sin comparar |

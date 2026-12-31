@@ -1,0 +1,194 @@
+"""Files of the application: what the user uploads and what is made from it."""
+
+import hashlib
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+from mmm.config import SourceConfig, save_config
+from mmm.features.design import CALENDAR
+from mmm.ingest.build import Dataset, build_dataset
+from mmm.ingest.platforms import describe_export
+from mmm.ingest.readers import read_rows
+from mmm.ingest.schema import OPTIONAL_METRICS, DataError
+from mmm.synthetic import generate
+from mmm.web.forms import (
+    ClientForm,
+    FormError,
+    Platform,
+    SalesForm,
+    SourceForm,
+    guess_role,
+    slug,
+    to_config,
+)
+
+LOGOS = {
+    ".png": b"\x89PNG",
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+}
+DEMO = "tienda-de-ejemplo"
+
+
+class Workspace:
+    """Folders of every client under one root."""
+
+    def __init__(self, root: Path) -> None:
+        """Use the usual folders of the tool inside ``root``."""
+        self.root = root.resolve()
+        self.raw = self.root / "data" / "raw"
+        self.processed = self.root / "data" / "processed"
+        self.configs = self.root / "config" / "clients"
+        self.runs = self.root / "runs"
+
+    def config_path(self, client: str) -> Path:
+        """Configuration written by the application."""
+        return self.configs / f"{client}.yaml"
+
+    def _form_path(self, client: str) -> Path:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", client):
+            raise FormError("Cliente no válido")
+        return self.configs / f"{client}.json"
+
+    def clients(self) -> list[ClientForm]:
+        """Clients created in the application, by name."""
+        forms = [self.load(path.stem) for path in self.configs.glob("*.json")]
+        return sorted(forms, key=lambda form: form.name.lower())
+
+    def load(self, client: str) -> ClientForm:
+        """Read a client."""
+        path = self._form_path(client)
+        if not path.is_file():
+            raise FormError(f"No existe el cliente «{client}»")
+        return ClientForm.model_validate_json(path.read_text(encoding="utf-8"))
+
+    def save(self, form: ClientForm) -> None:
+        """Write a client."""
+        self.configs.mkdir(parents=True, exist_ok=True)
+        path = self._form_path(form.client)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(form.model_dump_json(indent=2), encoding="utf-8")
+        temporary.replace(path)
+
+    def create(self, name: str, country: str, currency: str) -> ClientForm:
+        """Create a client, never on top of another one."""
+        client = slug(name, "-")
+        if not client:
+            raise FormError("Escribe un nombre con letras o números")
+        used = (self._form_path(client), self.config_path(client), self.raw / client)
+        if any(path.exists() for path in used):
+            raise FormError(f"Ya existe un cliente «{client}». Usa otro nombre")
+        form = ClientForm(client=client, name=name.strip(), country=country, currency=currency)
+        self.save(form)
+        return form
+
+    def create_demo(self) -> ClientForm:
+        """Create an invented shop to try the application, or return it if it exists."""
+        if self._form_path(DEMO).exists():
+            return self.load(DEMO)
+        form = self.create("Tienda de ejemplo", "ES", "EUR")
+        shop = generate("base", 42)
+        extra = [name for name in map(str, shop.table) if name.endswith(OPTIONAL_METRICS)]
+        table = shop.table.drop(columns=[*CALENDAR, *extra]).round(2)
+        content = table.to_csv(index=False).encode()
+        form.sales = self.add_sales(form.client, "tienda inventada.csv", content)
+        self.save(form)
+        return form
+
+    def store(self, client: str, kind: str, content: bytes, suffix: str = ".csv") -> str:
+        """Save an upload under a new name. Earlier uploads are never touched."""
+        if not content:
+            raise FormError("El archivo está vacío")
+        folder = self.raw / client
+        folder.mkdir(parents=True, exist_ok=True)
+        mark = hashlib.sha256(content).hexdigest()[:8]
+        name = f"{kind}-{datetime.now():%Y%m%d-%H%M%S}-{mark}{suffix}"
+        try:
+            with (folder / name).open("xb") as file:
+                file.write(content)
+        except FileExistsError:
+            pass  # same second and same content
+        return name
+
+    def add_sales(self, client: str, original: str, content: bytes) -> SalesForm:
+        """Keep a sales file and guess what each column means."""
+        _reject_spreadsheet(content)
+        name = self.store(client, "ventas", content)
+        rows = [row for row in read_rows(self.raw / client / name) if any(row)]
+        header = rows[0]
+        if len(rows) < 2 or len(header) < 2:
+            raise FormError("El archivo debe tener una fila de títulos y una fila por día o semana")
+        if len(header) != len(set(header)) or not all(header):
+            raise FormError("Hay columnas sin título o con el título repetido")
+        roles = [guess_role(column) for column in header]
+        return SalesForm(
+            file=name,
+            original=original,
+            columns=roles,
+            samples=dict(zip(header, rows[1], strict=False)),
+        )
+
+    def add_source(
+        self, client: str, platform: Platform, original: str, content: bytes
+    ) -> SourceForm:
+        """Keep an export and read which currency and campaigns it has."""
+        _reject_spreadsheet(content)
+        name = self.store(client, platform, content)
+        source = SourceConfig(platform=platform, file=name, channel=platform)
+        try:
+            currency, campaigns = describe_export(self.raw / client / name, source)
+        except DataError as error:
+            raise FormError(str(error).replace(name, original)) from error
+        return SourceForm(
+            file=name, original=original, account_currency=currency, campaigns=campaigns
+        )
+
+    def add_logo(self, client: str, original: str, content: bytes) -> str:
+        """Keep a logo and return its path."""
+        suffix = Path(original).suffix.lower()
+        if suffix not in LOGOS or not content.startswith(LOGOS[suffix]):
+            raise FormError("El logo debe ser un archivo PNG o JPG")
+        return str(self.raw / client / self.store(client, "logo", content, suffix))
+
+    def prepare(self, form: ClientForm) -> Dataset:
+        """Write the configuration, read every file and save the table if it has no errors."""
+        form.checked = None
+        self.save(form)
+        config = to_config(form)
+        save_config(config, self.config_path(form.client))
+        try:
+            dataset = build_dataset(config, self.raw)
+        except DataError as error:
+            raise FormError(self._readable(form, str(error))) from error
+        if not dataset.has_errors:
+            dataset.save(self.processed / form.client)
+            form.checked = fingerprint(form)
+            self.save(form)
+        return dataset
+
+    @staticmethod
+    def _readable(form: ClientForm, message: str) -> str:
+        """Name the files as the user knows them."""
+        files = [form.sales, *form.sources.values()]
+        for item in files:
+            if item is not None:
+                message = message.replace(item.file, f"«{item.original}»")
+        return re.sub(
+            r"(Indica el (?:separador|correcto) con|o indica) «(decimal|date_format)» en la "
+            r"configuración",
+            "Elige el formato en «Si los números o las fechas no se entienden»",
+            message,
+        )
+
+
+def _reject_spreadsheet(content: bytes) -> None:
+    if content.startswith((b"PK", b"\xd0\xcf\x11\xe0")):
+        raise FormError("Es un archivo de Excel. Ábrelo y guárdalo como CSV antes de subirlo")
+
+
+def fingerprint(form: ClientForm) -> str:
+    """Changes when anything that affects the data or the result changes."""
+    data = form.model_dump(exclude={"checked", "name", "color", "logo"})
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()

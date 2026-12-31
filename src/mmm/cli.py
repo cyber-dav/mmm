@@ -9,17 +9,14 @@ import typer
 from yaml import YAMLError
 
 from mmm.config import ClientConfig, load_config
-from mmm.evaluation.backtest import backtest, backtest_check
-from mmm.evaluation.checks import Check, fit_check, plausibility_checks, sampling_checks
-from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
+from mmm.evaluation.checks import Check
 from mmm.ingest.build import build_dataset, load_dataset
 from mmm.ingest.schema import DataError
 from mmm.ingest.validation import allows_recommendations
-from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
-from mmm.optimization.budget import Comparison, Limits, compare, optimize, usual_plan
+from mmm.optimization.budget import Comparison, Limits, compare, usual_plan
+from mmm.pipeline import check_run, fit_run, optimize_run, write_report
 from mmm.reporting.formats import channel_name, money, number
-from mmm.reporting.report import build_report
-from mmm.runs import BACKTEST, FIT, SENSITIVITY, Run
+from mmm.runs import FIT, Run
 from mmm.synthetic import SCENARIOS, generate
 
 # Noise from the sampler. Real problems reach the user through the checks.
@@ -36,8 +33,6 @@ RunsOption = Annotated[Path, typer.Option(help="Carpeta de análisis")]
 PeriodsOption = Annotated[int, typer.Option(min=1, help="Periodos que dura el presupuesto")]
 PROCESSED, RUNS = Path("data/processed"), Path("runs")
 MARKS = {"ok": "CORRECTO", "aviso": "AVISO", "fallo": "FALLO"}
-# Enough to try the commands; its results are marked as not valid.
-QUICK = SamplerSettings(chains=2, cores=2, draws=100, tune=200, target_accept=0.8)
 
 
 def _load(path: Path) -> ClientConfig:
@@ -129,20 +124,10 @@ def fit(
     try:
         dataset = load_dataset(processed_dir / loaded.client)
         typer.echo("Calculando. Suele tardar unos minutos.")
-        model = PyMCMarketingMMM(loaded, sampler=QUICK if quick else None).fit(dataset.table)
+        run = fit_run(loaded, dataset, runs_dir, quick)
     except ValueError as error:
         raise _fail(error) from error
-    run = Run.create(runs_dir, loaded, dataset, model, draft=quick)
-    checks = [
-        *sampling_checks(model),
-        fit_check(model, dataset.table),
-        *plausibility_checks(model, loaded),
-    ]
-    run.save_checks(FIT, checks)
-    model.contributions().to_csv(run.folder / "contributions.csv", index=False)
-    model.roas().to_csv(run.folder / "roas.csv", index=False)
-    model.response_curves().to_csv(run.folder / "response_curves.csv", index=False)
-    _show(checks)
+    _show([Check(**check) for check in run.read_json(f"checks_{FIT}.json")])
     typer.echo(f"Análisis guardado: {run.id}")
     typer.echo(f"Falta comprobarlo: mmm backtest --run {run.id}")
 
@@ -155,31 +140,18 @@ def backtest_command(
 ) -> None:
     """Comprueba si el modelo predice bien y si la conclusión depende de los supuestos."""
     found = _find(runs_dir, run)
-    config, table, fitted = found.config(), found.dataset().table, found.model()
-
-    def factory(changed: ClientConfig = config) -> PyMCMarketingMMM:
-        return PyMCMarketingMMM(changed, sampler=fitted.sampler)
-
     typer.echo("Repitiendo el cálculo varias veces. Puede tardar más de diez minutos.")
     try:
-        result = backtest(factory, table, config.review.holdout_periods, folds)
+        _show(check_run(found, folds))
     except ValueError as error:
         raise _fail(error) from error
-    result.to_csv(found.folder / "backtest.csv", index=False)
-    checks = [backtest_check(result, config.review.max_wmape)]
-    found.save_checks(BACKTEST, checks)
-    changes = sensitivity(factory, config, table, fitted)
-    changes.to_csv(found.folder / "sensitivity.csv", index=False)
-    found.save_checks(SENSITIVITY, [sensitivity_check(changes)])
-    _show([*checks, sensitivity_check(changes)])
 
 
 @app.command()
 def report(run: RunOption = None, runs_dir: RunsOption = RUNS) -> None:
     """Crea el informe para el cliente en un solo archivo HTML."""
     found = _find(runs_dir, run)
-    path = found.folder / "report.html"
-    path.write_text(build_report(found), encoding="utf-8")
+    path = write_report(found)
     typer.echo(f"Informe creado: {path}")
     if any(check.status == "fallo" for check in found.checks()):
         typer.echo("AVISO: hay comprobaciones sin superar. No lo entregues al cliente.")
@@ -236,22 +208,9 @@ def optimize_command(
     found = _find(runs_dir, run)
     try:
         limits = _parse_limits(constraints)
-        result = optimize(found.model(), budget / periods, limits, found.blockers())
+        result = optimize_run(found, budget, periods, limits)
     except ValueError as error:
         raise _fail(error) from error
-    found.write_json(
-        "budget.json",
-        {
-            "budget": budget,
-            "periods": periods,
-            "constraints": constraints,
-            "verdict": result.verdict,
-            "gain": result.gain,
-            "probability": result.probability,
-            "reasons": result.reasons,
-            "channels": result.channels.to_dict("records"),
-        },
-    )
     _show_comparison(result, found.config().currency)
 
 
@@ -275,3 +234,32 @@ def what_if(
     except ValueError as error:
         raise _fail(error) from error
     _show_comparison(result, found.config().currency)
+
+
+@app.command("app")
+def open_app(
+    root: Annotated[Path, typer.Option(help="Carpeta donde se guardan los datos")] = Path("."),
+    port: Annotated[int, typer.Option(min=1024, max=65535, help="Puerto")] = 8420,
+    browser: Annotated[bool, typer.Option(help="Abrir el navegador")] = True,
+) -> None:
+    """Abre la aplicación en el navegador. Solo se puede usar desde este ordenador."""
+    import socket
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from mmm.web.app import create_app
+
+    address = f"http://localhost:{port}"
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            typer.echo(f"La aplicación ya está abierta en {address}")
+            if browser:
+                webbrowser.open(address)
+            return
+    typer.echo(f"Aplicación abierta en {address}")
+    typer.echo("No cierres esta ventana mientras la uses. Para salir, ciérrala.")
+    if browser:
+        threading.Timer(1.5, webbrowser.open, [address]).start()
+    uvicorn.run(create_app(root), host="127.0.0.1", port=port, log_level="warning")

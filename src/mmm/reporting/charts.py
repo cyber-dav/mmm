@@ -143,11 +143,18 @@ def curve(
 
 
 def fit_lines(
-    dates: Sequence[str], real: Array, low: Array, high: Array, fmt: Format, title: str
+    dates: Sequence[str],
+    real: Array,
+    low: Array | None,
+    high: Array | None,
+    fmt: Format,
+    title: str,
+    label: str = "ventas",
+    width: int = 720,
 ) -> str:
-    """Real sales over the range that the model expected."""
-    width, height, left, right, above, below = 720, 260, 64, 16, 14, 28
-    ys = nice_ticks(float(max(real.max(), high.max())))
+    """Values over time, on top of the range that the model expected if there is one."""
+    height, left, right, above, below = 260 if width > 500 else 200, 64, 16, 14, 28
+    ys = nice_ticks(float(real.max() if high is None else max(real.max(), high.max())))
 
     def x(i: int) -> float:
         return left + (width - left - right) * i / max(len(dates) - 1, 1)
@@ -162,9 +169,10 @@ def fit_lines(
             f'y2="{y(tick):.1f}"/><text class="axis" x="{left - 8}" y="{y(tick) + 4:.1f}" '
             f'text-anchor="end">{fmt(tick)}</text>'
         )
-    upper = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(high)]
-    lower = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(low)]
-    out.append(f'<polygon class="band" points="{" ".join(upper + lower[::-1])}"/>')
+    if low is not None and high is not None:
+        upper = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(high)]
+        lower = [f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(low)]
+        out.append(f'<polygon class="band" points="{" ".join(upper + lower[::-1])}"/>')
     points = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(real))
     out.append(f'<polyline class="line ink" points="{points}"/>')
     half = (x(1) - x(0)) / 2
@@ -173,10 +181,12 @@ def fit_lines(
             f'<rect x="{x(i) - half:.1f}" y="{above}" width="{2 * half:.1f}" '
             f'height="{height - above - below}"/>'
         )
-        text = f"{date}: ventas {fmt(real[i])}, esperado entre {fmt(low[i])} y {fmt(high[i])}"
+        text = f"{date}: {label} {fmt(real[i])}"
+        if low is not None and high is not None:
+            text += f", esperado entre {fmt(low[i])} y {fmt(high[i])}"
         # Too many stops for the keyboard: here the tooltip is only for the pointer.
         out.append(_tip(area, text).replace(' tabindex="0"', ""))
-    for i in np.linspace(0, len(dates) - 1, 6).astype(int):
+    for i in np.linspace(0, len(dates) - 1, 6 if width > 500 else 4).astype(int):
         anchor = "end" if i == len(dates) - 1 else "middle"
         out.append(
             f'<text class="axis" x="{x(i):.1f}" y="{height - 6}" text-anchor="{anchor}">'

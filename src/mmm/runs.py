@@ -134,7 +134,7 @@ class Run:
             if (self.folder / f"checks_{stage}.json").is_file():
                 done += [Check(**check) for check in self.read_json(f"checks_{stage}.json")]
             else:
-                message = f"Falta comprobar {MISSING[stage]}. Ejecuta «mmm backtest»"
+                message = f"Falta comprobar {MISSING[stage]}"
                 done.append(Check(stage, "fallo", message))
         if self.metadata["draft"]:
             done.append(Check("draft", "fallo", "Cálculo rápido de prueba, sin validez"))

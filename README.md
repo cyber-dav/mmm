@@ -4,6 +4,14 @@ Herramienta de Marketing Mix Model para una agencia con varias cuentas de ecomme
 
 > **Fiabilidad:** la herramienta funciona de principio a fin, pero **no aprueba el examen con tiendas inventadas**: el ROAS medio suele salir inflado, sobre todo en canales pequeños. Los rangos contienen el valor real casi siempre, no siempre. Por eso los resultados se dan como rangos y muchas veces la respuesta será «no concluyente». Detalles en [docs/PROGRESS.md](docs/PROGRESS.md).
 
+## Usarla sin comandos, en Windows
+
+1. Descarga esta carpeta y descomprímela en una ruta corta, por ejemplo `C:\MMM`.
+2. Haz doble clic en **Abrir Marketing Mix.bat**. La primera vez descarga lo que necesita, dentro de la propia carpeta, y tarda unos minutos.
+3. Se abre el navegador. Crea un cliente, sube sus archivos, calcula y mira los resultados.
+
+Los datos se quedan en esa carpeta y nadie puede entrar desde otro ordenador. En Mac o Linux, tras la instalación de abajo: `uv run mmm app`.
+
 ## Instalación
 
 Necesitas [uv](https://docs.astral.sh/uv/). Todo se instala en una carpeta aislada del proyecto (`.venv`).

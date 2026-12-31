@@ -119,6 +119,10 @@ class ClientConfig(StrictModel):
     organic: list[str] = []
     controls: list[ControlConfig] = []
     sales_file: str = "ventas.csv"
+    # Original header to canonical name. If given, the rest of the columns are ignored.
+    sales_columns: dict[str, str] = {}
+    sales_decimal: Literal[",", "."] | None = None
+    sales_date_format: str | None = None
     sources: list[SourceConfig] = []
     experiments: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()

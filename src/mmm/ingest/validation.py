@@ -18,6 +18,7 @@ from mmm.ingest.schema import (
     media_column,
     required_columns,
 )
+from mmm.reporting.formats import channel_name
 
 MIN_YEARS = 2.0
 MIN_SPEND_VARIATION = 0.15
@@ -127,7 +128,11 @@ def _media(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
         spend = table[media_column(channel, SPEND)].astype(float)
         if (spend == 0).all():
             issues.append(
-                Issue("warning", "no_spend", f"{channel} no tiene gasto en ningún periodo")
+                Issue(
+                    "warning",
+                    "no_spend",
+                    f"{channel_name(channel)} no tiene gasto en ningún periodo",
+                )
             )
             continue
         active.append(media_column(channel, SPEND))
@@ -136,7 +141,7 @@ def _media(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
                 Issue(
                     "warning",
                     "zero_spend",
-                    f"{channel} no tiene gasto en {zeros} de {len(spend)} periodos. "
+                    f"{channel_name(channel)} no tiene gasto en {zeros} de {len(spend)} periodos. "
                     "Es normal si estuvo parado; si no, falta información",
                 )
             )
@@ -145,8 +150,8 @@ def _media(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
                 Issue(
                     "warning",
                     "low_spend_variation",
-                    f"El gasto de {channel} casi no cambia, así que no se puede medir bien "
-                    "su efecto",
+                    f"El gasto de {channel_name(channel)} casi no cambia, así que no se puede "
+                    "medir bien su efecto",
                 )
             )
         issues += _tracking(table, channel, config)
@@ -154,7 +159,9 @@ def _media(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
     for i, first in enumerate(active):
         for j, second in enumerate(active[i + 1 :], start=i + 1):
             if correlation[i, j] > MAX_CORRELATION:
-                names = [column.removesuffix(f"_{SPEND}") for column in (first, second)]
+                names = [
+                    channel_name(column.removesuffix(f"_{SPEND}")) for column in (first, second)
+                ]
                 issues.append(
                     Issue(
                         "warning",
@@ -194,8 +201,8 @@ def _tracking(table: pd.DataFrame, channel: str, config: ClientConfig) -> list[I
                 Issue(
                     "warning",
                     "tracking_change",
-                    f"{channel}: las {label} cambian de golpe hacia el {day}. Puede ser un "
-                    "cambio en la medición y no en el rendimiento",
+                    f"{channel_name(channel)}: las {label} cambian de golpe hacia el {day}. Puede "
+                    "ser un cambio en la medición y no en el rendimiento",
                 )
             )
     return issues

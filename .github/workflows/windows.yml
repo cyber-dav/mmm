@@ -1,0 +1,30 @@
+# Opens the application on Windows as a user would, with the double-click file.
+name: Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ["Abrir Marketing Mix.bat", "tools/try_app.py", ".github/workflows/windows.yml", "uv.lock"]
+permissions:
+  contents: read
+jobs:
+  open:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open the application and use it
+        shell: pwsh
+        run: |
+          $app = Start-Process cmd -ArgumentList '/c', '"Abrir Marketing Mix.bat" --no-browser > app.log 2>&1' -PassThru -WindowStyle Hidden
+          python tools/try_app.py
+          $code = $LASTEXITCODE
+          Get-Content app.log -Encoding utf8
+          Get-ChildItem runs -Recurse -Filter job.log | Get-Content -Encoding utf8 | Select-Object -Last 40
+          exit $code
+      - name: Quick tests
+        shell: pwsh
+        run: |
+          $env:UV_PYTHON_INSTALL_DIR = "$pwd\.tools\python"
+          .\.tools\uv.exe run --frozen --python 3.13 pytest -q -m "not slow"

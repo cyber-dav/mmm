@@ -70,9 +70,32 @@ def client_file(raw_dir: Path, client: str, name: str) -> Path:
     return path
 
 
-def read_table(path: Path) -> pd.DataFrame:
-    """Read a sales or canonical CSV with its header in the first row."""
+def read_table(
+    path: Path,
+    columns: dict[str, str] | None = None,
+    decimal: str | None = None,
+    date_format: str | None = None,
+) -> pd.DataFrame:
+    """Read a sales or canonical CSV with its header in the first row.
+
+    Args:
+        path: CSV file.
+        columns: Original header to canonical name. The rest are ignored.
+        decimal: Decimal separator, when the file does not reveal it.
+        date_format: Date format, when the file does not reveal it.
+    """
     header, *body = read_rows(path)
+    if columns:
+        if missing := sorted(set(columns) - set(header)):
+            raise DataError(f"{path.name}: faltan columnas: {', '.join(missing)}")
+        keep = [i for i, name in enumerate(header) if name in columns]
+        width = len(header)
+        header = [columns[header[i]] for i in keep]
+        if any(len(row) != width for row in body if any(row)):
+            raise DataError(
+                f"{path.name}: hay filas con distinto número de columnas que la cabecera"
+            )
+        body = [[row[i] for i in keep] for row in body if any(row)]
     if DATE not in header:
         raise DataError(f"{path.name}: falta la columna «{DATE}»")
     if len(header) != len(set(header)):
@@ -84,10 +107,10 @@ def read_table(path: Path) -> pd.DataFrame:
         raise DataError(f"{path.name}: hay filas con distinto número de columnas que la cabecera")
     text = pd.DataFrame(body, columns=header)
     labels = [column for column in (DATE, GEO) if column in header]
-    table = parse_numbers(text.drop(columns=labels), path.name)
+    table = parse_numbers(text.drop(columns=labels), path.name, decimal)
     if GEO in header:
         table.insert(0, GEO, text[GEO])
-    table.insert(0, DATE, parse_dates(text[DATE], path.name))
+    table.insert(0, DATE, parse_dates(text[DATE], path.name, date_format))
     return table
 
 
@@ -136,7 +159,7 @@ def to_weeks(table: pd.DataFrame, config: ClientConfig) -> tuple[pd.DataFrame, l
     issues = []
     if dropped := int((~complete).sum()):
         issues.append(
-            Issue("warning", "partial_weeks", f"Se descartan {dropped} semanas incompletas")
+            Issue("warning", "partial_weeks", f"Semanas incompletas descartadas: {dropped}")
         )
     return weekly[complete].reset_index(), issues
 
@@ -145,7 +168,9 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
     """Read, combine and validate all the raw files of a client."""
     weekly = config.frequency == "weekly"
     paths = [client_file(raw_dir, config.client, config.sales_file)]
-    table = read_table(paths[0])
+    table = read_table(
+        paths[0], config.sales_columns, config.sales_decimal, config.sales_date_format
+    )
     issues: list[Issue] = []
     if weekly:
         table, issues = to_weeks(table, config)

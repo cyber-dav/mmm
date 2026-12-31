@@ -84,11 +84,7 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
     # Google Ads writes the title and the date range above the header.
     position = next((i for i, row in enumerate(rows[:20]) if _is_header(row, source)), None)
     if position is None:
-        raise DataError(
-            f"{path.name}: no encuentro las columnas de fecha y gasto. Exporta el informe "
-            f"desglosado por día ({DAILY_EXPORT[source.platform]}), o indica los nombres con "
-            "«columns» en la configuración"
-        )
+        raise DataError(_no_header(path, source))
     header = rows[position]
     columns = _find_columns(header, source)
     date_at = columns[DATE if DATE in columns else START]
@@ -121,6 +117,32 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
     result.insert(0, "canal", _assign_channel(table, source, path.name))
     result.insert(0, DATE, dates)
     return result.groupby([DATE, "canal"], as_index=False).sum()
+
+
+def describe_export(path: Path, source: SourceConfig) -> tuple[str | None, list[str]]:
+    """Currency of the account, if the file says it, and names of its campaigns."""
+    rows = read_rows(path)
+    position = next((i for i, row in enumerate(rows[:20]) if _is_header(row, source)), None)
+    if position is None:
+        raise DataError(_no_header(path, source))
+    header = rows[position]
+    columns = _find_columns(header, source)
+    body = [row for row in rows[position + 1 :] if len(row) == len(header)]
+    date_at = columns[DATE if DATE in columns else START]
+    body = [row for row in body if not _is_total_row(row, date_at)]
+    found = set(re.findall(r"\(([A-Z]{3})\)\s*$", header[columns[SPEND]]))
+    if CURRENCY in columns:
+        found |= {row[columns[CURRENCY]] for row in body} - {"", "--"}
+    names = {row[columns[CAMPAIGN]] for row in body} - {""} if CAMPAIGN in columns else set()
+    return (found.pop() if len(found) == 1 else None), sorted(names)
+
+
+def _no_header(path: Path, source: SourceConfig) -> str:
+    return (
+        f"{path.name}: no encuentro las columnas de fecha y gasto. Exporta el informe "
+        f"desglosado por día ({DAILY_EXPORT[source.platform]}), o indica los nombres con "
+        "«columns» en la configuración"
+    )
 
 
 def has_account_total(path: Path) -> bool:

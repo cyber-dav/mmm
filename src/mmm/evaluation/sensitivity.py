@@ -10,6 +10,7 @@ from mmm.config import ClientConfig
 from mmm.evaluation.checks import Check
 from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM
+from mmm.reporting.formats import channel_name
 
 CONFIDENT = 0.9
 
@@ -66,10 +67,11 @@ def sensitivity_check(result: pd.DataFrame) -> Check:
     inverted = result[result["probabilidad_con_cambio"] < 0.5]
     if len(inverted):
         first = inverted.iloc[0]
+        better, worse = channel_name(first["mejor"]), channel_name(first["peor"])
         return Check(
             "sensitivity",
             "fallo",
-            f"Con {first['cambio']}, {first['mejor']} deja de rendir más que {first['peor']}. "
+            f"Con {first['cambio']}, {better} deja de rendir más que {worse}. "
             "La conclusión depende de los supuestos, no de los datos",
         )
     return Check("sensitivity", "ok", "El orden de los canales se mantiene con otros supuestos")
