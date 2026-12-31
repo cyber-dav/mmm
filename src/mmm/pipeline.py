@@ -8,11 +8,13 @@ from mmm.evaluation.backtest import backtest, backtest_check
 from mmm.evaluation.checks import Check, fit_check, plausibility_checks, sampling_checks
 from mmm.evaluation.google import google_config, google_reading
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
+from mmm.features.design import MIN_SHARED_CHANNELS
 from mmm.ingest.build import Dataset
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
 from mmm.optimization.budget import Comparison, Limits, optimize, unproven
+from mmm.optimization.total import TotalBudget, total_budget
 from mmm.reporting.report import build_report
-from mmm.runs import BACKTEST, FIT, GOOGLE, SENSITIVITY, Run
+from mmm.runs import BACKTEST, FIT, GOOGLE, OTHER_WAY, SENSITIVITY, Run
 
 # Enough to try the tool; its results are marked as not valid.
 QUICK = SamplerSettings(chains=2, cores=2, draws=100, tune=200, target_accept=0.8)
@@ -37,10 +39,29 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     model.contributions().to_csv(run.folder / "contributions.csv", index=False)
     model.roas().to_csv(run.folder / "roas.csv", index=False)
     model.response_curves().to_csv(run.folder / "response_curves.csv", index=False)
+    if needs_other_way(config):
+        other = config.model_copy(update={"shared_demand": True})
+        PyMCMarketingMMM(other, sampler=sampler).fit(dataset.table).save(run.folder / OTHER_WAY)
     if config.brand_searches is not None:
         second = PyMCMarketingMMM(google_config(config), sampler=sampler).fit(dataset.table)
         run.write_json(GOOGLE, google_reading(second, config))
     return run
+
+
+def needs_other_way(config: ClientConfig) -> bool:
+    """Whether to calculate twice, because nobody knows if budgets follow sales."""
+    enough = len(config.channels) >= MIN_SHARED_CHANNELS
+    return config.demand_unsure and not config.shared_demand and enough
+
+
+def total_run(run: Run) -> TotalBudget | None:
+    """Advice on the total budget. None if the margin of the client is not known."""
+    config = run.config()
+    if config.margin is None:
+        return None
+    result = total_budget(run.ways(), config.margin, held=unproven(config), blockers=run.blockers())
+    run.write_json("total.json", result.to_dict())
+    return result
 
 
 def check_run(run: Run, folds: int = 3, step: Step = _silent) -> list[Check]:
