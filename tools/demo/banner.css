@@ -1,0 +1,5 @@
+.demo { max-width: 1200px; margin: 0 auto; padding: 12px 24px 0; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-start; justify-content: space-between; font-size: 14px; }
+.demo details { border: 0; padding: 0; flex: 1 1 320px; } .demo summary { padding-top: 6px; }
+.demo ul { padding-left: 18px; max-width: 76ch; color: var(--ash); } .demo li { margin-top: 6px; } .demo strong { font-weight: 500; color: var(--bone); }
+.demo button { font-size: 14px; min-height: 36px; padding: 6px 14px; }
+@media (max-width: 640px) { .demo { padding: 12px 16px 0; } }

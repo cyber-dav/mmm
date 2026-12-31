@@ -39,3 +39,4 @@
 | 2026-12-31 | El informe se ve oscuro en la aplicación y se descarga claro, con el color y el logo del cliente | Se imprime y se envía mejor. Es criterio propio |
 | 2026-12-31 | Separar Google de marca, Google genérico y Demand Gen, y añadir stock y fechas comerciales (aprobado por Gema) | Evita apuntar a un canal ventas que tienen otra causa. Separar la marca no corrige por sí solo el exceso de Google |
 | 2026-12-31 | Cálculo aparte para Google con las búsquedas de marca; el de Meta queda en espera (aprobado por Gema) | [Prueba](research/dag_two_readings.md): reduce el error de Google genérico en los tres tipos de tienda. El de Meta empeora si su presupuesto sigue a la demanda |
+| 2026-12-31 | Probar la interfaz en una página privada de Claude (pedido por Gema), con datos inventados | Una página así no puede ejecutar el modelo en Python. La aplicación del ordenador sigue siendo la que calcula |

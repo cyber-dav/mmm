@@ -406,6 +406,7 @@ async function reportPage(state, body, id) {
   const run = chosen(state, id);
   const url = `${base(state)}/runs/${run.id}/report`;
   const frame = h("iframe", { src: url, title: "Informe", onload: () => {
+    if (!frame.contentDocument) return; // the online demo, which measures it another way
     const fit = () => { frame.style.height = `${frame.contentDocument.documentElement.offsetHeight + 4}px`; };
     fit();
     new ResizeObserver(fit).observe(frame.contentDocument.body);

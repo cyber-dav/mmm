@@ -1,0 +1,392 @@
+// Stands in for the program in the online demo: same answers, recorded with an invented shop.
+// It goes in front of app.js in one module, so its `fetch` and `location` are the ones app.js uses.
+const { fetch, location } = await (async () => {
+  const data = JSON.parse(document.getElementById("data").textContent);
+  const look = document.getElementById("look").textContent;
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+  const now = () => new Date().toISOString();
+  const SHOP = data.form.client;
+  const MARK = { full: "completo", quick: "rapido" };
+
+  class Problem extends Error {}
+  const finished = () => ({ form: copy(data.form), logo: false, job: null, runs: ["full", "quick"].map((kind) => (
+    { id: `${MARK[kind]}-0`, created: data.runs[kind].created, draft: kind === "quick" })) });
+  const marked = (form) => {
+    const { name, color, ...rest } = form;
+    return JSON.stringify(rest);
+  };
+  const start = () => {
+    const shop = finished();
+    shop.checked = marked(shop.form);
+    return { shops: { [SHOP]: shop }, hash: "#/" };
+  };
+
+  // A new version of the page keeps what was being tried.
+  const hot = window.claude?.hot;
+  const kept = hot?.ready
+    ? await Promise.race([new Promise((done) => hot.ready(done)), new Promise((done) => setTimeout(done, 1000))])
+    : hot?.data;
+  const memory = kept?.shops ? kept : start();
+  hot?.snapshot?.(() => memory);
+
+  // Addresses stay inside the page: the one of an artifact cannot hold them.
+  const location = {
+    get hash() { return memory.hash; },
+    set hash(value) {
+      if (value === memory.hash) return;
+      memory.hash = value;
+      scrollTo(0, 0);
+      dispatchEvent(new Event("hashchange"));
+    },
+  };
+
+  // Budget: the same sums as mmm.optimization.budget, on the draws of the model.
+  const curve = data.curve;
+  const bytes = Uint8Array.from(atob(curve.draws), (c) => c.charCodeAt(0));
+  const draws = new Float32Array(bytes.buffer);
+  const width = curve.channels.length;
+  const count = draws.length / 3 / width;
+  const NAMES = Object.fromEntries(data.runs.full.budget.channels.map((c) => [c.channel, c.name]));
+  const sum = (values) => values.reduce((a, b) => a + b, 0);
+
+  function sales(j, spend) {
+    const x = spend / curve.highest[j];
+    const out = new Float64Array(count);
+    if (x <= 0) return out;
+    for (let i = 0; i < count; i++) {
+      const at = i * width + j;
+      const slope = draws[count * width + at];
+      const share = 1 / (1 + (draws[at] / x) ** slope);
+      out[i] = draws[2 * count * width + at] * share * curve.scale;
+    }
+    return out;
+  }
+
+  function interval(values) {
+    const sorted = Float64Array.from(values).sort();
+    const at = (q) => {
+      const place = q * (sorted.length - 1);
+      const low = Math.floor(place);
+      return sorted[low] + (place - low) * ((sorted[low + 1] ?? sorted[low]) - sorted[low]);
+    };
+    return [at(0.05), at(0.95)];
+  }
+
+  function money(value) {
+    const digits = String(Math.trunc(Math.abs(value))).length;
+    const step = 10 ** Math.max(digits - 3, 0);
+    const rounded = Math.round(value / step) * step || 0;
+    return `${String(Math.abs(rounded)).replace(/\B(?=(\d{3})+$)/g, ".").replace(/^/, rounded < 0 ? "-" : "")} €`;
+  }
+
+  function compare(plan, usual) {
+    const total = new Float64Array(count);
+    const channels = curve.channels.map((name, j) => {
+      const [after, before] = [sales(j, plan[j]), sales(j, usual[j])];
+      const change = after.map((value, i) => value - before[i]);
+      change.forEach((value, i) => { total[i] += value; });
+      const [low, high] = interval(change);
+      return { name: NAMES[name], before: money(usual[j]), after: money(plan[j]), low: money(low), high: money(high),
+        slot: j + 1, amounts: [usual[j], plan[j]] };
+    });
+    const [low, high] = interval(total);
+    const reasons = [];
+    let verdict = "recomendado";
+    if (high < 0) {
+      verdict = "desaconsejado";
+      reasons.push("Todo el rango es negativo: lo más probable es que venda menos");
+    } else if (low <= 0) {
+      verdict = "no concluyente";
+      reasons.push("El rango de la mejora incluye el cero: con estos datos no se puede asegurar que venda más");
+    }
+    const beyond = curve.channels.filter((_, j) => plan[j] > curve.highest[j]);
+    if (beyond.length) reasons.push(`Gasto nunca visto en ${beyond.join(", ")}: el resultado es una suposición`);
+    const google = (values) => sum(values.filter((_, j) => curve.channels[j].startsWith("google")));
+    if (google(plan) > google(usual) * 1.01) {
+      reasons.push("El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de más. Compáralo con el cálculo propio de Google antes de mover dinero");
+    }
+    const probability = `${Math.round(100 * total.filter((value) => value > 0).length / count)} %`;
+    return { verdict, reasons, low: money(low), high: money(high), probability, channels };
+  }
+
+  const checked = (value) => {
+    if (value !== null && !(value >= 0 && value < 1e15)) throw new Problem("Las cantidades deben ser números de cero o más");
+    return value;
+  };
+
+  function bestSplit({ budget, limits }) {
+    if (checked(budget) === null) throw new Problem("Escribe el presupuesto");
+    if (budget <= 0) throw new Problem("El presupuesto debe ser mayor que cero");
+    const usual = curve.usual.map((value) => value * budget / sum(curve.usual));
+    const low = [];
+    const high = [];
+    curve.channels.forEach((name, j) => {
+      const [least, most] = (limits[name] ?? [null, null]).map(checked);
+      let top = Math.min(usual[j] * 1.5, curve.highest[j]);
+      let bottom = Math.min(usual[j] * 0.5, top);
+      if (most !== null) [top, bottom] = [most, Math.min(bottom, most)];
+      if (least !== null) {
+        bottom = least;
+        if (most === null) top = Math.max(top, bottom);
+      }
+      if (bottom > top) throw new Problem(`Límites imposibles para ${name}: de ${Math.round(bottom)} a ${Math.round(top)}`);
+      low.push(bottom);
+      high.push(top);
+    });
+    if (sum(low) > budget * (1 + 1e-9)) throw new Problem(`Los mínimos suman ${Math.round(sum(low))}, más que el presupuesto`);
+    if (sum(high) < budget * (1 - 1e-9)) {
+      throw new Problem(`Con los máximos solo se pueden colocar ${Math.round(sum(high))} de ${Math.round(budget)} por periodo. Sin un máximo indicado, el tope es el mayor gasto visto en el histórico`);
+    }
+    const free = budget - sum(low);
+    if (free <= budget * 1e-9) return compare(low, usual);
+    const STEPS = 400;
+    const step = free / STEPS;
+    const room = high.map((value, j) => value - low[j]);
+    const value = room.map((most, j) => Array.from({ length: STEPS + 1 }, (_, k) => (
+      k * step > most + step ? -Infinity : sum(sales(j, low[j] + Math.min(k * step, most))) / count)));
+    let best = value[0];
+    const choices = [];
+    for (let j = 1; j < width; j++) {
+      const choice = [];
+      best = best.map((_, all) => {
+        let top = -Infinity;
+        for (let k = 0; k <= all; k++) {
+          const total = best[all - k] + value[j][k];
+          if (total > top) [top, choice[all]] = [total, k];
+        }
+        return top;
+      });
+      choices.push(choice);
+    }
+    const parts = Array(width).fill(0);
+    let left = STEPS;
+    for (let j = width - 1; j > 0; j--) {
+      parts[j] = choices[j - 1][left] ?? 0;
+      left -= parts[j];
+    }
+    parts[0] = left;
+    const plan = low.map((value, j) => value + Math.min(parts[j] * step, room[j]));
+    plan.map((value, j) => [value - high[j], j]).sort((a, b) => a[0] - b[0]).forEach(([, j]) => {
+      plan[j] += Math.min(budget - sum(plan), high[j] - plan[j]);
+    });
+    return compare(plan, usual);
+  }
+
+  function whatIf({ plan }) {
+    const usual = curve.usual;
+    return compare(curve.channels.map((name, j) => {
+      if (checked(plan[name]) === null) throw new Problem("Escribe el gasto de cada canal");
+      return plan[name] === Math.round(usual[j]) ? usual[j] : plan[name];
+    }), usual);
+  }
+
+  // Clients and data
+
+  const plain = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const blank = (client, name, country, currency) => ({ form: { client, name, color: "#257de0", country, currency,
+    frequency: "weekly", sales: null, sources: {}, commercial_dates: [] }, logo: false, checked: null, job: null, runs: [] });
+
+  function create({ name, country, currency }) {
+    const client = plain(name);
+    if (!client) throw new Problem("Escribe un nombre con letras o números");
+    if (memory.shops[client]) throw new Problem(`Ya existe un cliente «${client}». Usa otro nombre`);
+    memory.shops[client] = blank(client, name.trim(), country, currency);
+    return show(client);
+  }
+
+  function example() {
+    const client = "tienda-de-ejemplo";
+    if (!memory.shops[client]) {
+      const shop = blank(client, "Tienda de ejemplo", "ES", "EUR");
+      shop.form = { ...copy(data.form), client, name: "Tienda de ejemplo" };
+      memory.shops[client] = shop;
+    }
+    return show(client);
+  }
+
+  function upload(client, kind) {
+    const { form } = memory.shops[client];
+    if (kind === "sales") form.sales = copy(data.form.sales);
+    else if (kind === "logo") memory.shops[client].logo = true;
+    else if (kind.startsWith("rate-")) {
+      Object.assign(form.sources[kind.slice(5)], { exchange_rate_file: "cambio", exchange_rate_original: "cambio.csv" });
+    } else form.sources[kind] = { ...copy(data.form.sources[kind]), rules: form.sources[kind]?.rules ?? [] };
+    return show(client);
+  }
+
+  function advance(shop) {
+    const { job } = shop;
+    if (job?.state !== "running") return;
+    const seconds = Date.now() / 1000 - job.started;
+    job.done = Math.min(Math.floor(seconds / (job.quick ? 4 : 1.8)), job.total);
+    job.step = job.done >= job.total ? "Creando el informe" : job.done < 1 ? "Calculando" : job.done < 4 ? "Comprobando" : "Probando";
+    if (seconds < (job.quick ? 6 : 17)) return;
+    job.state = "done";
+    const kind = job.quick ? "quick" : "full";
+    shop.runs.unshift({ id: `${MARK[kind]}-${Date.now()}`, created: now(), draft: job.quick });
+  }
+
+  function show(client) {
+    const shop = memory.shops[client];
+    if (!shop) throw new Problem(`No existe el cliente «${client}»`);
+    advance(shop);
+    const google = shop.form.sources.google_ads;
+    return copy({ form: shop.form, suggested: google && !google.rules.length ? data.suggested : [], has_logo: shop.logo,
+      checked: shop.checked === marked(shop.form), job: shop.job, runs: shop.runs });
+  }
+
+  function check(client) {
+    const shop = memory.shops[client];
+    const { form } = shop;
+    shop.checked = null;
+    const kinds = form.sales.columns.map((role) => role.kind);
+    for (const [kind, label] of [["fecha", "la fecha"], ["ventas", "las ventas"]]) {
+      if (!kinds.includes(kind)) throw new Problem(`Indica qué columna del archivo de ventas contiene ${label}`);
+    }
+    for (const [platform, source] of Object.entries(form.sources)) {
+      const own = source.account_currency;
+      if (own && own !== form.currency && !source.exchange_rate && !source.exchange_rate_file) {
+        throw new Problem(`La cuenta de ${platform === "meta_ads" ? "Meta" : "Google"} está en ${own} y la tienda en ${form.currency}. Indica el cambio`);
+      }
+    }
+    for (const date of form.commercial_dates) {
+      if (!date.name.trim()) throw new Problem("Pon un nombre que empiece por una letra a cada fecha fuerte");
+      if (["navidad", "black-friday", "festivos"].includes(plain(date.name))) throw new Problem(`«${date.name}» ya se tiene en cuenta. Quítala de las fechas fuertes`);
+      if (date.periods.some((p) => !p.start || !p.end)) throw new Problem(`Indica el primer y el último día de «${date.name}» cada año`);
+      if (date.periods.some((p) => p.end < p.start)) throw new Problem(`«${date.name}» acaba antes de empezar. Revisa sus días`);
+    }
+    const { meta_ads: meta, google_ads: google } = form.sources;
+    const found = data.checks[`${meta ? "meta" : ""}-${google ? (google.rules.length ? "split" : "whole") : ""}`];
+    if (found.error) throw new Problem(found.error);
+    shop.checked = marked(form);
+    return found;
+  }
+
+  function calculate(client, quick) {
+    if (Object.values(memory.shops).some((shop) => { advance(shop); return shop.job?.state === "running"; })) {
+      throw new Problem("Ya hay un cálculo en marcha");
+    }
+    memory.shops[client].job = { state: "running", step: "Calculando", done: 0, total: quick ? 1 : 8, started: Date.now() / 1000, quick, error: null };
+    return {};
+  }
+
+  const recorded = (run) => data.runs[run.startsWith(MARK.quick) ? "quick" : "full"];
+
+  function answer(method, path, body) {
+    if (path === "/api/demo") return example();
+    const [client, part, item, last] = path.split("/").slice(3).map(decodeURIComponent);
+    if (!client) {
+      return method === "POST" ? create(body) : Object.keys(memory.shops).map((id) => {
+        const state = show(id);
+        return { client: id, name: state.form.name, checked: state.checked, job: state.job, runs: state.runs };
+      });
+    }
+    const shop = memory.shops[client];
+    if (!shop) throw new Problem(`No existe el cliente «${client}»`);
+    if (!part) {
+      if (method === "PUT") {
+        const { suggested, ...form } = body;
+        shop.form = form;
+      }
+      return show(client);
+    }
+    if (part === "files") return upload(client, item);
+    if (part === "check") return check(client);
+    if (part === "job" && method === "POST") return calculate(client, body.quick);
+    if (part === "job") {
+      shop.job = { ...shop.job, state: "cancelled" };
+      return {};
+    }
+    if (last === "what-if") return whatIf(body);
+    return method === "GET" ? recorded(item).budget : bestSplit(body);
+  }
+
+  async function fetch(path, { method = "GET", body } = {}) {
+    await new Promise((done) => setTimeout(done, 120)); // lets "Leyendo…" be seen
+    try {
+      return new Response(JSON.stringify(answer(method, path, typeof body === "string" ? JSON.parse(body) : undefined)));
+    } catch (error) {
+      if (!(error instanceof Problem)) console.error(error);
+      return new Response(JSON.stringify({ error: error.message }), { status: 400 });
+    }
+  }
+
+  // What the frame of an artifact does not do by itself
+
+  const toast = document.getElementById("toast");
+  function say(text) {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(say.timer);
+    say.timer = setTimeout(() => { toast.hidden = true; }, 6000);
+  }
+
+  async function download(path) {
+    const [, , , client, , run] = path.split("?")[0].split("/");
+    const shop = memory.shops[decodeURIComponent(client)];
+    const saver = await Promise.race([window.claude?.use?.("downloads"), new Promise((done) => setTimeout(done, 3000))]);
+    if (!saver) return say("Aquí no se puede descargar. En la aplicación de tu ordenador, sí.");
+    const html = recorded(run).report.replace(/<link rel="stylesheet"[^>]*>/, "");
+    try { await saver.save({ filename: `informe-${shop.form.client}.html`, data: html }); } catch { say("No se ha descargado el informe."); }
+  }
+
+  // No file is ever opened here: choosing one loads the invented one.
+  function invented(box) {
+    const input = box.querySelector("input[type=file]");
+    const files = new DataTransfer();
+    files.items.add(new File(["-"], "inventado.csv"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change"));
+    say("Cargado un archivo inventado. Esta versión de prueba no abre los tuyos.");
+  }
+  addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[href]");
+    const address = link?.getAttribute("href") ?? "";
+    const box = event.target.closest?.(".drop");
+    if (address.startsWith("#/")) {
+      event.preventDefault();
+      location.hash = address;
+    } else if (address.includes("?download=1")) {
+      event.preventDefault();
+      download(address);
+    } else if (box && event.target.closest("button")) {
+      event.preventDefault();
+      event.stopPropagation();
+      invented(box);
+    }
+  }, true);
+  addEventListener("drop", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const box = event.target.closest?.(".drop");
+    box?.classList.remove("over");
+    if (box) invented(box);
+  }, true);
+  addEventListener("dragover", (event) => event.preventDefault());
+
+  const measure = `<script>new ResizeObserver(() => parent.postMessage({ height: document.documentElement.offsetHeight }, "*")).observe(document.body);<\/script></body>`;
+  new MutationObserver(() => {
+    const frame = document.querySelector('iframe[src^="/api/"]');
+    if (!frame) return;
+    const run = frame.getAttribute("src").split("/").at(-2);
+    frame.removeAttribute("src");
+    frame.srcdoc = recorded(run).report.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${look}</style>`).replace("</body>", () => measure);
+  }).observe(document.getElementById("view"), { childList: true, subtree: true });
+  addEventListener("message", (event) => {
+    const frame = document.querySelector("iframe");
+    if (frame && event.source === frame.contentWindow && event.data?.height > 0) frame.style.height = `${event.data.height + 4}px`;
+  });
+
+  document.getElementById("empty").addEventListener("click", () => {
+    memory.shops = {};
+    memory.hash = "";
+    location.hash = "#/";
+  });
+  document.getElementById("full").addEventListener("click", () => {
+    memory.shops = start().shops;
+    memory.hash = "";
+    location.hash = `#/cliente/${SHOP}/resultados`;
+  });
+  return { fetch, location };
+})();

@@ -296,3 +296,15 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Criterio propio, sin comparar:** con búsquedas de marca, el cálculo aparte incluye todos los canales del informe de Google salvo los que se llamen YouTube, Demand Gen, vídeo o display.
 
 **Pruebas:** 197 rápidas y las 3 lentas de la aplicación, los comandos y el cálculo de Google pasan. La del examen de la fase 4 sigue en rojo; no se ha repetido porque el modelo no ha cambiado. `ruff` y `mypy` sin errores. Recorrido completo en el navegador con una tienda sintética: 13 minutos en Linux. **No se ha vuelto a probar en Windows.**
+
+## Versión de prueba en un enlace (2026-12-31)
+
+**Plan:** que Gema vea y pruebe la interfaz en una página privada de Claude, sin descargar la aplicación con cada cambio.
+
+**Hecho**
+- `tools/build_demo.py` junta las pantallas de la aplicación en un solo archivo. Son las mismas (`src/mmm/web/static`), así que un cambio de diseño se ve en las dos.
+- `tools/record_demo.py` graba los resultados de una tienda sintética, y `tools/demo/server.js` responde con ellos.
+- El reparto de presupuesto sí se calcula en la página, con el modelo guardado. Da las mismas cifras que Python en los tres casos comparados.
+- No abre archivos: al elegir uno, carga otro inventado.
+
+**Límites:** no ejecuta el modelo ni guarda nada. La revisión y el cálculo son una grabación.
