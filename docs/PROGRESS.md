@@ -403,3 +403,5 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - El paso de unas zonas a toda la tienda supone que el resto responde igual que ellas.
 - Un experimento con Meta mide también las búsquedas de marca que provoca, y el modelo lo asigna todo a su efecto directo.
 - En la versión de prueba, apuntar una prueba no cambia el resultado, porque está grabado.
+
+**En Windows (2026-12-31):** la aplicación se abre, calcula la tienda de ejemplo y pasa las 237 pruebas rápidas en un servidor de GitHub con Windows, con el commit a492f21. Al descomprimir la versión nueva sobre la anterior, un cliente ya creado conserva sus archivos y su análisis (comprobado en Linux). No se ha probado en un ordenador doméstico.
