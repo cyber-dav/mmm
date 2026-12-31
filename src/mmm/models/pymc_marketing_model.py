@@ -96,7 +96,7 @@ class PyMCMarketingMMM(BaseMMM):
         )
         inputs, sales = self._inputs(table), table[SALES].reset_index(drop=True)
         self._engine.build_model(inputs, sales)
-        if self.config.experiments:
+        if self.config.experiments or self.config.zone_evidence:
             self._engine.add_lift_test_measurements(self._lift_tests())
         self._engine.fit(
             inputs,
@@ -157,13 +157,20 @@ class PyMCMarketingMMM(BaseMMM):
             "divergences": float(self.idata["sample_stats"]["diverging"].sum()),
         }
 
-    def control_effects(self, level: float = LEVEL) -> pd.DataFrame:
-        """Sales per period at the highest value of each non-media variable."""
+    def control_draws(self) -> dict[str, Array]:
+        """Draws of the sales per period at the highest value of each non-media variable."""
         draws = self.idata["posterior"]["gamma_control"].transpose("control", ...)
         values = draws.to_numpy().reshape(draws.sizes["control"], -1) * self._sales_scale()
-        rows = [interval(row, level) for row in values]
-        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
-        out.insert(0, "variable", draws["control"].to_numpy())
+        return dict(zip(map(str, draws["control"].to_numpy()), values, strict=True))
+
+    def control_effects(self, level: float = LEVEL) -> pd.DataFrame:
+        """Sales per period at the highest value of each non-media variable."""
+        draws = self.control_draws()
+        out = pd.DataFrame(
+            [interval(row, level) for row in draws.values()],
+            columns=["media", "minimo", "maximo"],
+        )
+        out.insert(0, "variable", list(draws))
         return out
 
     def media_draws(self, spend: pd.DataFrame | None = None) -> Array:
@@ -316,14 +323,15 @@ class PyMCMarketingMMM(BaseMMM):
         return HillSaturation(priors=priors)
 
     def _lift_tests(self) -> pd.DataFrame:
-        """Experiments with the column names of the engine."""
+        """Experiments, and what the zones say, with the column names of the engine."""
         names = {
             "spend": "x",
             "spend_change": "delta_x",
             "sales_change": "delta_y",
             "sales_error": "sigma",
         }
-        rows = [experiment.model_dump() for experiment in self.config.experiments]
+        given = [*self.config.experiments, *self.config.zone_evidence]
+        rows = [experiment.model_dump() for experiment in given]
         return pd.DataFrame(rows).rename(columns=names)
 
     def _sales_scale(self) -> float:

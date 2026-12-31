@@ -18,16 +18,13 @@ EMAILS = "correos_enviados"
 PROMOTION = "promocion"
 # Raw amounts of the shop, only used to work out the promotion.
 GROSS_SALES, DISCOUNTS = "ventas_brutas", "descuentos"
+NEW_SALES, RETURNING_SALES = "ventas_nuevos", "ventas_recurrentes"
+NEW_CUSTOMERS = "clientes_nuevos"
+# COSTED are the sales of products whose cost is known.
+COST, COSTED, GROSS_PROFIT = "coste_producto", "ventas_con_coste", "beneficio_bruto"
 # Facts about sales that do not enter the model by themselves. Empty means unknown, and
 # returns can make them negative.
-FACTS = (
-    "ventas_nuevos",
-    "ventas_recurrentes",
-    "clientes_nuevos",
-    "coste_producto",
-    "ventas_con_coste",
-    "beneficio_bruto",
-)
+FACTS = (NEW_SALES, RETURNING_SALES, NEW_CUSTOMERS, COST, COSTED, GROSS_PROFIT)
 ORGANIC_METRIC = "visitas"
 
 

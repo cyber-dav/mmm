@@ -185,6 +185,8 @@ class ClientConfig(StrictModel):
     organic: list[str] = []
     controls: list[ControlConfig] = []
     commercial_dates: list[CommercialDateConfig] = []
+    # Promotions and dates (columns of the table) around which people hold back purchases.
+    dips: list[str] = []
     brand_searches: BrandSearchConfig | None = None
     sales_file: str = "ventas.csv"
     # Original header to canonical name. If given, the rest of the columns are ignored.
@@ -194,6 +196,10 @@ class ClientConfig(StrictModel):
     sources: list[SourceConfig] = []
     extras: list[ExtraConfig] = []
     experiments: list[ExperimentConfig] = []
+    # Whether someone sets the spend of each zone by hand, without following its sales.
+    zones_by_hand: bool = False
+    # What the comparison between zones says. The tool fills it in; see evaluation.zone_panel.
+    zone_evidence: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()
     brand: BrandConfig = BrandConfig()
 
@@ -226,7 +232,7 @@ class ClientConfig(StrictModel):
         kinds = [extra.kind for extra in self.extras]
         if len(kinds) != len(set(kinds)):
             raise ValueError("Hay varios archivos del mismo tipo en «extras». Usa «more_files»")
-        for experiment in self.experiments:
+        for experiment in [*self.experiments, *self.zone_evidence]:
             if experiment.channel not in self.channel_names:
                 raise ValueError(
                     f"Hay un experimento de un canal sin definir: {experiment.channel}"
