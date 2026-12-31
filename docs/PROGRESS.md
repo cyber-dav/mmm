@@ -369,3 +369,5 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - La consulta de Shopify no se ha ejecutado en una tienda real, y «Costo» está sin confirmar con un archivo.
 - Los descuentos de Shopify aún no se convierten en promoción, y Google Trends no tiene su propia subida.
 - No se ha vuelto a probar en Windows.
+
+**En la aplicación:** la versión de prueba usa ya este cálculo, repetido con la misma tienda sintética. «Qué hacer ahora» dice que su dato quedó fuera del rango en unos 4 de cada 10 casos de las tiendas más realistas, y pasa de «Seguridad media» a «Seguridad limitada».
