@@ -76,6 +76,8 @@ class SourceConfig(StrictModel):
     channel: str
     # The rest of the same report, when the platform only gives it in parts.
     more_files: list[str] = []
+    # The same spend split by region, for the geographic tables. Never added to the total.
+    region_files: list[str] = []
     rules: list[CampaignRule] = []
     columns: dict[str, str] = {}
     decimal: Literal[",", "."] | None = None
@@ -96,6 +98,26 @@ class SourceConfig(StrictModel):
                 "«exchange_rate» o «exchange_rate_file», solo uno de los dos"
             )
         return self
+
+
+ExtraKind = Literal[
+    "customers", "profit", "regions", "region_spend", "sales_channels", "emails", "trends"
+]
+
+
+class ExtraConfig(StrictModel):
+    """A file with more facts about the shop, besides sales and advertising.
+
+    ``columns`` goes from the original header to its meaning. Without it, the meaning is
+    recognised from the usual headers of Shopify, Klaviyo and Google Trends.
+    """
+
+    kind: ExtraKind
+    file: str
+    more_files: list[str] = []
+    columns: dict[str, str] = {}
+    decimal: Literal[",", "."] | None = None
+    date_format: str | None = None
 
 
 class ExperimentConfig(StrictModel):
@@ -168,6 +190,7 @@ class ClientConfig(StrictModel):
     sales_decimal: Literal[",", "."] | None = None
     sales_date_format: str | None = None
     sources: list[SourceConfig] = []
+    extras: list[ExtraConfig] = []
     experiments: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()
     brand: BrandConfig = BrandConfig()
@@ -198,6 +221,9 @@ class ClientConfig(StrictModel):
                     raise ValueError(
                         f"El archivo {source.file} usa un canal sin definir: {channel}"
                     )
+        kinds = [extra.kind for extra in self.extras]
+        if len(kinds) != len(set(kinds)):
+            raise ValueError("Hay varios archivos del mismo tipo en «extras». Usa «more_files»")
         for experiment in self.experiments:
             if experiment.channel not in self.channel_names:
                 raise ValueError(

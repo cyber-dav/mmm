@@ -9,7 +9,25 @@ SPEND = "gasto"
 IMPRESSIONS = "impresiones"
 CLICKS = "clics"
 CONVERSIONS = "conversiones_plataforma"
-OPTIONAL_METRICS = (IMPRESSIONS, CLICKS, CONVERSIONS)
+VALUE = "valor"
+OPTIONAL_METRICS = (IMPRESSIONS, CLICKS, CONVERSIONS, VALUE)
+ZONE = "zona"
+NO_ZONE = "sin_zona"
+SALES_CHANNEL = "canal_venta"
+EMAILS = "correos_enviados"
+PROMOTION = "promocion"
+# Raw amounts of the shop, only used to work out the promotion.
+GROSS_SALES, DISCOUNTS = "ventas_brutas", "descuentos"
+# Facts about sales that do not enter the model by themselves. Empty means unknown, and
+# returns can make them negative.
+FACTS = (
+    "ventas_nuevos",
+    "ventas_recurrentes",
+    "clientes_nuevos",
+    "coste_producto",
+    "ventas_con_coste",
+    "beneficio_bruto",
+)
 ORGANIC_METRIC = "visitas"
 
 
