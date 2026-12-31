@@ -1,5 +1,6 @@
 """What the user fills in for each client, and how it becomes a configuration."""
 
+import datetime as dt
 import re
 import unicodedata
 from typing import Literal
@@ -8,19 +9,47 @@ from pydantic import Field
 
 from mmm.config import (
     BrandConfig,
+    BrandSearchConfig,
     CampaignRule,
     ChannelConfig,
     ClientConfig,
+    CommercialDateConfig,
     ControlConfig,
+    DateRange,
     SourceConfig,
     StrictModel,
 )
+from mmm.features.design import CALENDAR
 from mmm.ingest.schema import DATE, OPTIONAL_METRICS, ORGANIC_METRIC, SALES, SPEND
 from mmm.reporting.formats import NAMES
 
-Kind = Literal["fecha", "ventas", "gasto", "promocion", "organico", "control", "medicion", "no"]
+Kind = Literal[
+    "fecha",
+    "ventas",
+    "gasto",
+    "promocion",
+    "organico",
+    "busquedas",
+    "stock",
+    "control",
+    "medicion",
+    "no",
+]
 Platform = Literal["meta_ads", "google_ads"]
 PROMOTION = "promocion"
+SEARCHES = "busquedas_marca"
+STOCK = "sin_stock"
+GOOGLE = "google_ads"
+GOOGLE_BRAND, GOOGLE_GENERIC = "google_marca", "google_generica"
+# In "sinmarca" there is "marca", so what is not brand goes first.
+NOT_BRAND = [
+    f"{no}{gap}{brand}"
+    for no, brand in (("sin", "marca"), ("no", "marca"), ("non", "brand"), ("no", "brand"))
+    for gap in ("", " ", "-", "_")
+]
+BRAND = ["marca", "brand"]
+# Not search campaigns: they do not wait for somebody to look for the shop.
+NOT_SEARCH = ("youtube", "demand", "video", "display")
 DATE_WORDS = {"fecha", "dia", "date", "day"}
 SALES_WORDS = {
     "ventas", "ventas_totales", "ventas_netas", "ingresos", "facturacion",
@@ -54,6 +83,20 @@ class RuleForm(StrictModel):
     name: str = ""
 
 
+class PeriodForm(StrictModel):
+    """First and last day, while they are being filled in."""
+
+    start: dt.date | None = None
+    end: dt.date | None = None
+
+
+class CommercialDateForm(StrictModel):
+    """Strong sales date of the shop, with its days in each year."""
+
+    name: str = ""
+    periods: list[PeriodForm] = Field(default_factory=lambda: [PeriodForm()])
+
+
 class SourceForm(StrictModel):
     """Export from an advertising platform and how to read it."""
 
@@ -82,6 +125,7 @@ class ClientForm(StrictModel):
     frequency: Literal["weekly", "daily"] = "weekly"
     sales: SalesForm | None = None
     sources: dict[Platform, SourceForm] = Field(default_factory=dict)
+    commercial_dates: list[CommercialDateForm] = Field(default_factory=list)
     checked: str | None = None
 
 
@@ -107,6 +151,10 @@ def guess_role(column: str) -> ColumnRole:
         return ColumnRole(column=column, kind="ventas")
     if plain.startswith("promo") or plain in {"descuento", "discount"}:
         return ColumnRole(column=column, kind="promocion")
+    if plain.startswith("busquedas") or plain == "brand_searches":
+        return ColumnRole(column=column, kind="busquedas")
+    if plain in {STOCK, "falta_de_stock", "agotado", "agotados", "out_of_stock"}:
+        return ColumnRole(column=column, kind="stock")
     for metric in OPTIONAL_METRICS:
         if plain.endswith(f"_{metric}"):
             return ColumnRole(column=column, kind="medicion", name=plain)
@@ -135,12 +183,73 @@ def _canonical(role: ColumnRole) -> str:
         "fecha": DATE,
         "ventas": SALES,
         "promocion": PROMOTION,
+        "busquedas": SEARCHES,
+        "stock": STOCK,
         "organico": f"organico_{ORGANIC_METRIC}",
     }
     if role.kind in fixed:
         return fixed[role.kind]
     name = _identifier(role.name, role.column)
     return f"{name}_{SPEND}" if role.kind == "gasto" else name
+
+
+def suggest_rules(campaigns: list[str]) -> list[RuleForm]:
+    """Rules that split the Google campaigns by what they do, from their names."""
+    others = [("demand gen", "demand_gen"), ("youtube", "youtube")]
+    brand = [(text, GOOGLE_GENERIC) for text in NOT_BRAND] + [
+        (text, GOOGLE_BRAND) for text in BRAND
+    ]
+    pending = [name.lower() for name in campaigns]
+    rules: list[tuple[str, str]] = []
+    for text, channel in others + brand:
+        if any(text in name for name in pending):
+            rules.append((text, channel))
+            pending = [name for name in pending if text not in name]
+    channels = {channel for _, channel in rules}
+    # Without generic campaigns there is nothing to tell the brand apart from.
+    if GOOGLE_BRAND not in channels or not (pending or GOOGLE_GENERIC in channels):
+        rules = [rule for rule in rules if rule in others]
+    return [RuleForm(contains=text, name=NAMES[channel]) for text, channel in rules]
+
+
+def _commercial_dates(form: ClientForm, taken: set[str]) -> list[CommercialDateConfig]:
+    out = []
+    for date in form.commercial_dates:
+        name = slug(date.name)
+        if not re.match(r"[a-z]", name):
+            raise FormError("Pon un nombre que empiece por una letra a cada fecha fuerte")
+        if name in CALENDAR:
+            raise FormError(f"«{date.name}» ya se tiene en cuenta. Quítala de las fechas fuertes")
+        if name in taken:
+            raise FormError(f"«{date.name}» está repetida. Cambia el nombre de la fecha fuerte")
+        taken = taken | {name}
+        periods = []
+        for period in date.periods:
+            if period.start is None or period.end is None:
+                raise FormError(f"Indica el primer y el último día de «{date.name}» cada año")
+            if period.end < period.start:
+                raise FormError(f"«{date.name}» acaba antes de empezar. Revisa sus días")
+            periods.append(DateRange(start=period.start, end=period.end))
+        if not periods:
+            raise FormError(f"Indica los días de «{date.name}»")
+        out.append(CommercialDateConfig(name=name, periods=periods))
+    return out
+
+
+def _searched(channels: list[str], google: list[str]) -> BrandSearchConfig:
+    """Channels read apart with the brand searches: the Google ones that answer a search."""
+    found = [
+        name
+        for name in dict.fromkeys(channels)
+        if (name in google or name.startswith("google"))
+        and not any(word in name for word in NOT_SEARCH)
+    ]
+    if not found:
+        raise FormError(
+            "Las búsquedas de marca sirven para medir Google y falta su gasto. Sube el informe "
+            "de Google o marca esa columna como «No usar»"
+        )
+    return BrandSearchConfig(column=SEARCHES, channels=found)
 
 
 def to_config(form: ClientForm) -> ClientConfig:
@@ -158,14 +267,27 @@ def to_config(form: ClientForm) -> ClientConfig:
         raise FormError(f"Hay varias columnas con el mismo significado: {', '.join(repeated)}")
 
     channels = [slug(role.name) for role in used if role.kind == "gasto"]
+    in_sales = set(channels)
     sources = []
+    google: list[str] = []
+    repeated_in: list[str] = []
+    in_both: list[str] = []
     for platform, source in form.sources.items():
         rules = [
             CampaignRule(contains=rule.contains, channel=_identifier(rule.name, rule.contains))
             for rule in source.rules
             if rule.contains.strip()
         ]
-        channels += [platform, *(rule.channel for rule in rules)]
+        main: str = platform
+        if platform == GOOGLE and {rule.channel for rule in rules} & {GOOGLE_BRAND, GOOGLE_GENERIC}:
+            main = GOOGLE_GENERIC
+        own = [main, *(rule.channel for rule in rules)]
+        if twice := in_sales & {platform, *own}:
+            repeated_in.append(NAMES[platform])
+            in_both += [r.column for r in used if r.kind == "gasto" and slug(r.name) in twice]
+        channels += own
+        if platform == GOOGLE:
+            google = own
         foreign = source.account_currency not in (None, form.currency)
         if foreign and not (source.exchange_rate or source.exchange_rate_file):
             raise FormError(
@@ -177,7 +299,7 @@ def to_config(form: ClientForm) -> ClientConfig:
             SourceConfig(
                 platform=platform,
                 file=source.file,
-                channel=platform,
+                channel=main,
                 rules=rules,
                 currency=source.account_currency if foreign else None,
                 exchange_rate=source.exchange_rate if fixed else None,
@@ -187,6 +309,14 @@ def to_config(form: ClientForm) -> ClientConfig:
                 date_format=source.date_format,
             )
         )
+    if repeated_in:
+        columns_text = " y ".join(f"«{column}»" for column in in_both)
+        raise FormError(
+            f"El gasto de {' y '.join(repeated_in)} está dos veces: en el archivo de ventas "
+            f"({columns_text}) y en su informe. Deja solo uno. Para usar el informe, marca esas "
+            "columnas como «No usar» en «Qué contiene cada columna». Para usar las columnas, "
+            "quita el informe con el enlace que hay al final de su cuadro"
+        )
     if not channels:
         raise FormError(
             "Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué "
@@ -195,9 +325,11 @@ def to_config(form: ClientForm) -> ClientConfig:
     controls = [
         ControlConfig(name=PROMOTION, expected_sign="positive")
         if role.kind == "promocion"
+        else ControlConfig(name=STOCK, expected_sign="negative")
+        if role.kind == "stock"
         else ControlConfig(name=slug(role.name))
         for role in used
-        if role.kind in ("promocion", "control")
+        if role.kind in ("promocion", "stock", "control")
     ]
     return ClientConfig(
         client=form.client,
@@ -209,6 +341,8 @@ def to_config(form: ClientForm) -> ClientConfig:
         channels=[ChannelConfig(name=name) for name in dict.fromkeys(channels)],
         organic=["organico"] if "organico" in kinds else [],
         controls=controls,
+        commercial_dates=_commercial_dates(form, set(names)),
+        brand_searches=_searched(channels, google) if "busquedas" in kinds else None,
         sales_file=form.sales.file,
         sales_columns=columns,
         sales_decimal=form.sales.decimal,

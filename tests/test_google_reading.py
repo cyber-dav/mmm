@@ -13,7 +13,7 @@ from mmm.ingest.build import Dataset
 from mmm.ingest.schema import aggregation
 from mmm.ingest.validation import validate
 from mmm.optimization.budget import Comparison
-from mmm.pipeline import _google_warning, fit_run, write_report
+from mmm.pipeline import fit_run, google_warning, write_report
 from mmm.reporting.report import _google
 from mmm.runs import GOOGLE, Run
 from mmm.synthetic.brand_search import BRAND, GENERIC, SEARCHES, generate_brand_shop
@@ -81,7 +81,7 @@ def test_report_hides_figures_that_fail_their_checks(tmp_path: Path, status: str
 def test_plans_that_raise_google_are_flagged(tmp_path: Path, after: float, warned: bool) -> None:
     rows = pd.DataFrame({"canal": [GENERIC], "gasto_actual": [100.0], "gasto_nuevo": [after]})
     result = Comparison(rows, (1, 1, 1), 1, "recomendado")
-    assert bool(_google_warning(FakeRun(tmp_path), result)) == warned
+    assert bool(google_warning(FakeRun(tmp_path), result)) == warned
 
 
 @pytest.mark.slow

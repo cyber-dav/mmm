@@ -9,8 +9,9 @@ import pandas as pd
 import pytest
 from starlette.testclient import TestClient
 
+from mmm.config import ClientConfig, load_config
 from mmm.web.app import create_app
-from mmm.web.forms import guess_role
+from mmm.web.forms import guess_role, suggest_rules
 from mmm.web.jobs import FILE, LOST_SECONDS, read_job
 
 HEADERS = {"x-mmm": "1"}
@@ -57,6 +58,8 @@ def new(web: TestClient, name: str = "Café Ñandú") -> str:
         ("Descuento", "promocion", ""),
         ("organico_visitas", "organico", ""),
         ("meta_ads_clics", "medicion", "meta_ads_clics"),
+        ("Búsquedas de marca", "busquedas", ""),
+        ("Falta de stock", "stock", ""),
         ("Notas", "no", ""),
     ],
 )
@@ -96,6 +99,88 @@ def test_files_become_a_table(web: TestClient, tmp_path: Path) -> None:
     assert not web.put(f"/api/clients/{client}", json=state["form"]).json()["checked"]
     refused = web.post(f"/api/clients/{client}/job", json={})
     assert "Revisa los datos" in refused.json()["error"]
+
+
+def google(days: int = 800, currency: str = "COP") -> bytes:
+    names = ("BRAND ES", "PMax SINMARCA", "Demand Gen verano", "Shopping")
+    rows = [
+        f"{day:%Y-%m-%d},{name},{currency},{20 + 30 * ((i // 7 + n) % 3)}.25"
+        for i, day in enumerate(pd.date_range("2023-01-02", periods=days))
+        for n, name in enumerate(names)
+    ]
+    return "\n".join(["Día,Campaña,Código de moneda,Coste", *rows]).encode()
+
+
+def test_google_campaigns_are_split_by_name() -> None:
+    def split(*campaigns: str) -> list[tuple[str, str]]:
+        return [(rule.contains, rule.name) for rule in suggest_rules(list(campaigns))]
+
+    assert split("BRAND ES", "PMax SINMARCA", "Demand Gen verano") == [
+        ("demand gen", "Demand Gen"), ("sinmarca", "Google genérico"), ("brand", "Google de marca"),
+    ]  # fmt: skip
+    assert split("Marca", "Shopping") == [("marca", "Google de marca")]
+    assert split("Marca") == []  # nothing to compare it with
+    assert split("Shopping") == []
+
+
+def test_searches_stock_and_dates_reach_the_configuration(web: TestClient, tmp_path: Path) -> None:
+    def config() -> ClientConfig:
+        return load_config(tmp_path / "config" / "clients" / f"{client}.yaml")
+
+    client = new(web)
+    rows = sales().decode().splitlines()
+    extra = ["Búsquedas de marca;Falta de stock"]
+    extra += [f"{40 + i // 7 % 9};0,{i // 7 % 4}" for i in range(len(rows) - 1)]
+    content = "\n".join(f"{row};{more}" for row, more in zip(rows, extra, strict=True))
+    state = upload(web, client, "sales", content.encode()).json()
+    path = f"/api/clients/{client}"
+    assert "falta su gasto" in web.post(f"{path}/check").json()["error"]
+
+    state = upload(web, client, "google_ads", google()).json()
+    form = state["form"]
+    form["sources"]["google_ads"]["rules"] = state["suggested"]
+    form["commercial_dates"] = [{"name": "Navidad", "periods": [{"start": None, "end": None}]}]
+    assert web.put(path, json=form).json()["suggested"] == []
+    assert "ya se tiene en cuenta" in web.post(f"{path}/check").json()["error"]
+    form["commercial_dates"][0]["name"] = "Día de la Madre"
+    web.put(path, json=form)
+    assert "primer y el último día" in web.post(f"{path}/check").json()["error"]
+
+    form["commercial_dates"][0]["periods"] = [{"start": "2030-05-01", "end": "2030-05-07"}]
+    web.put(path, json=form)
+    found = web.post(f"{path}/check").json()
+    assert found["ok"], found
+    assert any("dentro del histórico" in issue["message"] for issue in found["issues"])
+    form["commercial_dates"][0]["periods"] += [{"start": "2024-05-06", "end": "2024-05-12"}]
+    web.put(path, json=form)
+    found = web.post(f"{path}/check").json()
+    assert not any("dentro del histórico" in issue["message"] for issue in found["issues"])
+
+    made = config()
+    assert made.sources[0].channel == "google_generica"
+    assert made.brand_searches is not None
+    assert made.brand_searches.channels == ["google_generica", "google_marca"]
+    assert [(c.name, c.expected_sign) for c in made.controls] == [
+        ("promocion", "positive"), ("sin_stock", "negative"),
+    ]  # fmt: skip
+    table = pd.read_csv(tmp_path / "data" / "processed" / client / "dataset.csv")
+    assert table["dia_de_la_madre"].sum() == 1
+    assert table["busquedas_marca"].nunique() > 1
+    assert web.get(path).json()["checked"]
+
+
+def test_spend_given_twice_says_what_to_do(web: TestClient) -> None:
+    client = web.post("/api/demo").json()["form"]["client"]
+    form = upload(web, client, "google_ads", google(1092, "EUR")).json()["form"]
+    error = web.post(f"/api/clients/{client}/check").json()["error"]
+    assert "«google_ads_gasto»" in error
+    assert "«meta_ads_gasto»" not in error
+    assert "No usar" in error
+    for role in form["sales"]["columns"]:
+        if role["column"] == "google_ads_gasto":
+            role["kind"] = "no"
+    web.put(f"/api/clients/{client}", json=form)
+    assert web.post(f"/api/clients/{client}/check").json()["ok"]
 
 
 def test_uploads_never_replace_earlier_ones(web: TestClient, tmp_path: Path) -> None:

@@ -7,7 +7,7 @@ const COUNTRIES = { ES: "España", CO: "Colombia", MX: "México", AR: "Argentina
   GB: "Reino Unido" };
 const CURRENCIES = ["EUR", "USD", "COP", "MXN", "GBP", "ARS", "CLP", "PEN"];
 const KINDS = { no: "No usar", fecha: "Fecha", ventas: "Ventas", gasto: "Gasto de un canal",
-  promocion: "Descuento o promoción", organico: "Visitas orgánicas", control: "Otro dato que influye",
+  promocion: "Descuento o promoción", organico: "Visitas orgánicas", busquedas: "Búsquedas de la marca", stock: "Falta de stock", control: "Otro dato que influye",
   medicion: "Impresiones o clics" };
 const PLATFORMS = {
   meta_ads: ["Meta Ads", "En el administrador de anuncios: Desglose > Por tiempo > Día. Exporta en CSV."],
@@ -208,6 +208,9 @@ function salesPart(state, draw) {
   });
   out.push(h("h3", {}, "Qué contiene cada columna"),
     h("p", { className: "soft small" }, "Lo hemos rellenado con lo que parece. Corrígelo si hace falta."),
+    h("details", {}, h("summary", {}, "Dos columnas opcionales que ayudan a acertar"),
+      h("p", { className: "soft small" }, "Búsquedas de la marca: cuánta gente busca la tienda por su nombre. Sirve el índice semanal de Google Trends, repetido en cada día de la semana. Con ellas, el informe mide Google aparte para no darle ventas que habrían llegado igual."),
+      h("p", { className: "soft small" }, "Falta de stock: qué parte del catálogo estaba agotada. Escribe 0,2 si faltaba el 20 %. Así una bajada por falta de producto no se achaca a la publicidad.")),
     h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {},
       ["Columna", "Primer valor", "Qué es", ""].map((t) => h("th", {}, t)))), h("tbody", {}, rows))),
     reading(state, sales));
@@ -233,12 +236,17 @@ function sourcePart(state, platform, draw) {
           h("input", { type: "number", min: 0, step: "any", value: source.exchange_rate ?? "",
             onchange: (e) => { source.exchange_rate = amount(e.target.value); save(state); } }))));
   }
+  const suggested = platform === "google_ads" && !source.rules.length ? state.suggested : [];
   const rules = source.rules.map((rule, i) => h("div", { className: "fields" },
     field("Si el nombre de la campaña contiene", h("input", { value: rule.contains, onchange: (e) => { rule.contains = e.target.value; save(state); } })),
     field("cuenta como el canal", h("input", { value: rule.name, placeholder: "YouTube", onchange: (e) => { rule.name = e.target.value; save(state); } })),
     h("button", { type: "button", onclick: () => { source.rules.splice(i, 1); save(state); draw(); } }, "Quitar")));
-  out.push(h("details", { open: source.rules.length > 0 }, h("summary", {}, "Separar campañas en otro canal"),
-    h("p", { className: "soft small" }, "Por ejemplo, para medir YouTube aparte de Google."),
+  out.push(h("details", { open: source.rules.length > 0 || suggested.length > 0 }, h("summary", {}, "Separar campañas en otro canal"),
+    h("p", { className: "soft small" }, platform === "google_ads"
+      ? "Sirve para medir aparte los anuncios a quien ya busca la tienda (Google de marca), los de quien busca el producto (Google genérico) y YouTube. Cuenta la primera regla que coincide. Si separas la marca, lo que no cumpla ninguna regla es Google genérico."
+      : "Cuenta la primera regla que coincide."),
+    suggested.length ? h("div", {}, h("button", { type: "button", onclick: () => { source.rules.push(...suggested.map((r) => ({ ...r }))); save(state); draw(); } },
+      `Separar por el nombre: ${[...new Set(suggested.map((r) => r.name))].join(", ")}`)) : null,
     rules, h("button", { type: "button", onclick: () => { source.rules.push({ contains: "", name: "" }); draw(); } }, "Añadir regla"),
     source.campaigns.length ? h("p", { className: "soft small" }, `Campañas del archivo: ${source.campaigns.slice(0, 30).join(" · ")}${source.campaigns.length > 30 ? "…" : ""}`) : null),
   h("label", { className: "check" }, h("input", { type: "checkbox", checked: source.partial,
@@ -246,6 +254,23 @@ function sourcePart(state, platform, draw) {
   reading(state, source),
   h("button", { className: "link", type: "button", onclick: async () => { delete state.form.sources[platform]; await save(state); draw(); } }, `Quitar el informe de ${title}`));
   return card(out);
+}
+
+function datesPart(state, draw) {
+  const dates = state.form.commercial_dates;
+  const change = (action) => () => { action(); save(state); draw(); };
+  const day = (period, key, label) => field(label, h("input", { type: "date", value: period[key] ?? "",
+    onchange: (e) => { period[key] = e.target.value || null; save(state); } }));
+  return card(h("h2", {}, "Fechas fuertes de la tienda"),
+    h("p", { className: "soft" }, "Días en que la tienda vende más por su cuenta, como el Día de la Madre o su aniversario. Sin ellas, esas ventas se achacarían a la publicidad. Los festivos, Black Friday y Navidad ya se tienen en cuenta."),
+    dates.map((date, i) => h("div", { className: "date stack" },
+      h("div", { className: "fields" }, field("Nombre", h("input", { value: date.name, placeholder: "Día de la Madre", onchange: (e) => { date.name = e.target.value; save(state); } })),
+        h("div", {}, h("button", { type: "button", onclick: change(() => dates.splice(i, 1)) }, "Quitar fecha"))),
+      date.periods.map((period, j) => h("div", { className: "fields" }, day(period, "start", "Primer día"), day(period, "end", "Último día"),
+        h("div", {}, date.periods.length > 1 ? h("button", { type: "button", onclick: change(() => date.periods.splice(j, 1)) }, "Quitar año") : null))),
+      h("div", {}, h("button", { type: "button", onclick: change(() => date.periods.push({ start: null, end: null })) }, "Añadir otro año")))),
+    dates.length ? h("p", { className: "soft small" }, "Pon los días de cada año del histórico, con los días previos de compra.") : null,
+    h("div", {}, h("button", { type: "button", onclick: change(() => dates.push({ name: "", periods: [{ start: null, end: null }] })) }, "Añadir fecha")));
 }
 
 function clientPart(state, draw) {
@@ -265,7 +290,7 @@ async function dataPage(state, body) {
   const draw = () => {
     result.replaceChildren();
     body.replaceChildren(salesPart(state, draw),
-      h("div", { className: "pair" }, sourcePart(state, "meta_ads", draw), sourcePart(state, "google_ads", draw)), clientPart(state, draw),
+      h("div", { className: "pair" }, sourcePart(state, "meta_ads", draw), sourcePart(state, "google_ads", draw)), datesPart(state, draw), clientPart(state, draw),
       card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, "Revisar los datos"),
         h("p", { className: "soft" }, "Comprueba que los archivos se leen bien y avisa de lo que falta. Nunca cambia los originales.")),
       h("button", { className: "main", disabled: !state.form.sales, onclick: busy(check) }, "Revisar datos"))), result);
@@ -364,7 +389,7 @@ async function jobPage(state, body) {
     h("div", { className: "row" },
       h("button", { className: "main", disabled: !state.checked, onclick: start(false) }, "Calcular"),
       h("button", { disabled: !state.checked, onclick: start(true) }, "Prueba rápida")),
-    h("p", { className: "soft small" }, "El cálculo completo suele tardar entre 10 y 30 minutos. La prueba rápida tarda uno o dos, pero su resultado no sirve para decidir.")),
+    h("p", { className: "soft small" }, "El cálculo completo suele tardar entre 10 y 30 minutos. La prueba rápida tarda uno o dos, pero su resultado no sirve para decidir. Si hay búsquedas de la marca, se añade un segundo cálculo para Google y tarda algo más.")),
   ].filter(Boolean));
 }
 

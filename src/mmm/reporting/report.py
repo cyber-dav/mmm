@@ -264,7 +264,8 @@ def _google(run: Run) -> str:
     )
     if small:
         out += (
-            f"<p><strong>{escape(' y '.join(small))}:</strong> puede que venda menos del "
+            f"<p><strong>{escape(' y '.join(small))}:</strong> puede que "
+            f"{'venda' if len(small) == 1 else 'vendan'} menos del "
             f"{percent(MIN_MEASURABLE)} del total, demasiado poco para medirlo bien. Toma sus "
             "cifras como orientativas.</p>"
         )

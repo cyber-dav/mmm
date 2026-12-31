@@ -277,10 +277,22 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 - Cálculo aparte para Google (`brand_searches`), con su apartado en el informe y un aviso si un reparto sube Google.
 
 **Sin hacer**
-- La aplicación todavía no permite indicar búsquedas de marca, stock ni fechas comerciales. Solo por configuración.
 - El reparto de presupuesto sigue usando el cálculo general. En las tiendas donde Meta generaba búsquedas, puso por delante a Google cuando rendía más Meta.
 - No se ha probado con datos de clientes.
 
 **Pruebas:** pasan las 192 rápidas y las 3 lentas que cubren los comandos, la aplicación y el cálculo de Google. No se han repetido las otras lentas porque el modelo no ha cambiado; la del examen de la fase 4 sigue en rojo. `ruff` y `mypy` sin errores.
 
-**Estado:** cerrada, a falta de llevarlo a la aplicación.
+**Estado:** cerrada y llevada a la aplicación en el apartado siguiente.
+
+## Mapa de influencias en la aplicación (2026-12-31)
+
+**Hecho**
+- Dos tipos de columna nuevos en el archivo de ventas: «Búsquedas de la marca» y «Falta de stock».
+- Cuadro para las fechas fuertes de la tienda, con sus días de cada año. Avisa si ninguna cae en el histórico.
+- Botón que propone cómo separar las campañas de Google por su nombre. Al separar la marca, el resto cuenta como Google genérico.
+- El cálculo aparte de Google sale en los resultados, y el aviso de que un plan sube Google, también al probar un plan propio.
+- Si el gasto está en el archivo de ventas y en un informe, el mensaje dice cómo arreglarlo. Le ocurrió a Gema.
+
+**Criterio propio, sin comparar:** con búsquedas de marca, el cálculo aparte incluye todos los canales del informe de Google salvo los que se llamen YouTube, Demand Gen, vídeo o display.
+
+**Pruebas:** 197 rápidas y las 3 lentas de la aplicación, los comandos y el cálculo de Google pasan. La del examen de la fase 4 sigue en rojo; no se ha repetido porque el modelo no ha cambiado. `ruff` y `mypy` sin errores. Recorrido completo en el navegador con una tienda sintética: 13 minutos en Linux. **No se ha vuelto a probar en Windows.**

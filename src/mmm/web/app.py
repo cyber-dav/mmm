@@ -1,5 +1,6 @@
 """Local web application. It only answers to this computer."""
 
+import datetime as dt
 import json
 import threading
 from collections.abc import Awaitable, Callable
@@ -24,7 +25,7 @@ from mmm.ingest.build import Dataset
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
-from mmm.web.forms import ClientForm, FormError
+from mmm.web.forms import ClientForm, FormError, suggest_rules
 from mmm.web.jobs import CANCEL, read_job, start_job
 from mmm.web.workspace import Workspace, fingerprint, readable
 
@@ -130,12 +131,19 @@ class Api:
         """Everything the page needs about a client."""
         form = self.space.load(client)
         return {
-            "form": form.model_dump(exclude={"checked", "logo"}),
+            "form": form.model_dump(mode="json", exclude={"checked", "logo"}),
+            "suggested": self._suggested(form),
             "has_logo": form.logo is not None,
             "checked": form.checked == fingerprint(form),
             "job": read_job(self.space.runs / client),
             "runs": self._runs(client),
         }
+
+    @staticmethod
+    def _suggested(form: ClientForm) -> list[dict[str, Any]]:
+        source = form.sources.get("google_ads")
+        rules = suggest_rules(source.campaigns) if source and not source.rules else []
+        return [rule.model_dump() for rule in rules]
 
     def update(self, client: str, body: dict[str, Any]) -> dict[str, Any]:
         """Save what the user changed. Uploaded files cannot be renamed from the page."""
@@ -194,6 +202,10 @@ class Api:
                     "blocks": i.blocks_recommendations,
                 }
                 for i in dataset.issues
+            ]
+            + [
+                {"level": "warning", "message": message, "blocks": False}
+                for message in _unused_dates(form, dataset)
             ],
             **self._preview(form, dataset),
         }
@@ -337,6 +349,7 @@ class Api:
     def what_if(self, client: str, run: str, body: dict[str, Any]) -> dict[str, Any]:
         """Effect of a plan written by the user."""
         from mmm.optimization.budget import compare, usual_plan
+        from mmm.pipeline import google_warning
 
         found = self._run(client, run)
         model = _model(str(found.folder))
@@ -349,6 +362,7 @@ class Api:
             # The page shows whole amounts: the same figure means no change.
             plan[name] = usual[name] if value == round(usual[name]) else value
         result = compare(model, plan, usual, found.blockers())
+        result.reasons.extend(google_warning(found, result))
         return self._comparison(result, found.config().currency)
 
     @staticmethod
@@ -375,6 +389,18 @@ class Api:
             "probability": percent(result.probability),
             "channels": rows,
         }
+
+
+def _unused_dates(form: ClientForm, dataset: Dataset) -> list[str]:
+    """Commercial dates that the calculation cannot learn from."""
+    days = 7 if form.frequency == "weekly" else 1
+    first = dataset.table[DATE].min().date()
+    last = dataset.table[DATE].max().date() + dt.timedelta(days=days - 1)
+    return [
+        f"«{date.name}» no tiene ningún día dentro del histórico, así que no cuenta"
+        for date in form.commercial_dates
+        if not any(p.start and p.end and p.start <= last and p.end >= first for p in date.periods)
+    ]
 
 
 def _files(form: ClientForm) -> set[str]:

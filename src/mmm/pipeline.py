@@ -82,7 +82,7 @@ def optimize_run(
 ) -> Comparison:
     """Find the best split of a budget and add it to the run."""
     result = optimize(model or run.model(), budget / periods, limits, run.blockers())
-    result.reasons.extend(_google_warning(run, result))
+    result.reasons.extend(google_warning(run, result))
     run.write_json(
         "budget.json",
         {
@@ -99,7 +99,7 @@ def optimize_run(
     return result
 
 
-def _google_warning(run: Run, result: Comparison) -> list[str]:
+def google_warning(run: Run, result: Comparison) -> list[str]:
     """Warn when the plan gives Google more money, since the main fit tends to overrate it."""
     searches = run.config().brand_searches
     if searches is None or result.verdict == "bloqueado":
