@@ -65,7 +65,10 @@ def total_run(run: Run) -> TotalBudget | None:
     config = run.config()
     if config.margin is None:
         return None
-    result = total_budget(run.ways(), config.margin, held=unproven(config), blockers=run.blockers())
+    ways = run.ways()
+    tested = {experiment.channel for experiment in config.experiments}
+    held = {*unproven(config), *(set(weak_channels(ways[0])) - tested)}
+    result = total_budget(ways, config.margin, held=held, blockers=run.blockers())
     run.write_json("total.json", result.to_dict())
     return result
 

@@ -19,12 +19,10 @@ from scipy.stats import t as student  # type: ignore[import-untyped]
 from mmm.config import CommercialDateConfig, ExperimentConfig
 from mmm.features.calendar import calendar_features
 from mmm.features.transforms import Array
-from mmm.ingest.schema import DATE, SALES, SPEND, DataError, media_column
+from mmm.ingest.schema import DATE, NO_ZONE, SALES, SPEND, ZONE, DataError, media_column
 from mmm.models.base import LEVEL
 
 Mask = NDArray[np.bool_]
-ZONE = "zona"
-NO_ZONE = "sin_zona"
 Design = Literal["apagar", "subir_y_bajar"]
 # Weeks before a test used to compare both groups.
 BEFORE = 8

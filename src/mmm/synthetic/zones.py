@@ -7,10 +7,9 @@ import numpy as np
 import pandas as pd
 
 from mmm.features.transforms import Array
-from mmm.ingest.schema import DATE, SALES, SPEND, media_column
+from mmm.ingest.schema import DATE, SALES, SPEND, ZONE, media_column
 from mmm.synthetic.generator import ORDER_VALUE, SyntheticData, generate
 
-ZONE = "zona"
 ZONES = 20
 # The capital sells a third of the total, and each of the others a bit less than the previous.
 CAPITAL_SHARE = 0.35
