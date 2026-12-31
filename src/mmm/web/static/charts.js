@@ -135,6 +135,27 @@ export function between(xs, ys, at) {
   return ys[i - 1] + (ys[i] - ys[i - 1]) * part;
 }
 
+// Change at each amount, with its range. Choosing one calls `picked` with its place in the list.
+export function gains(rows, { now, format, amount, name, picked }) {
+  return plot(name, (width) => {
+    const [left, right, above, floor, height] = [70, width - 10, 12, 226, 270];
+    const [least, most] = [Math.min(0, ...rows.map((row) => row.low)), Math.max(0, ...rows.map((row) => row.high))];
+    const step = ticks(Math.max(most - least, 1), 5)[1];
+    const values = [];
+    for (let at = Math.floor(least / step) * step; at <= Math.ceil(most / step) * step + step / 2; at += step) values.push(Math.round(at / step) * step);
+    const y = (value) => floor - ((floor - above) * (value - values[0])) / (values.at(-1) - values[0] || 1);
+    const wide = (right - left) / rows.length;
+    const every = Math.ceil(rows.length / Math.max(2, Math.floor((right - left) / 70)));
+    return s("svg", { width, height }, axisY(values, y, left, right, format), s("line", { class: "reference", x1: left, x2: right, y1: y(0), y2: y(0) }),
+      rows.map((row, i) => {
+        const x = left + wide * (i + 0.5);
+        return s("g", { class: "month" }, s("line", { class: "whisker", x1: x, x2: x, y1: y(row.low), y2: y(row.high) }), s("circle", { class: "point", cx: x, cy: y(row.mid), r: 5 }),
+          s("rect", { class: "hit", x: x - wide / 2, y: above, width: wide, height: floor - above, tip: row.tip, onclick: () => picked(i) }),
+          i === now || (i % every === now % every && Math.abs(i - now) >= every) ? s("text", { class: i === now ? "axis strong" : "axis", x, y: floor + 20, "text-anchor": "middle" }, i === now ? "Hoy" : amount(row.spend)) : null);
+      }), s("text", { class: "axis", x: (left + right) / 2, y: height - 6, "text-anchor": "middle" }, "Gasto total"));
+  });
+}
+
 // Sales at each level of spend, with a point that can be dragged.
 export function curve({ spend, mid, low, high }, { usual, highest, slot, format, name, moved }) {
   let here = usual;

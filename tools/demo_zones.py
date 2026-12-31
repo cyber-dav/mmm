@@ -8,10 +8,11 @@ import pandas as pd
 from mmm.ingest.zones import zone_key
 from mmm.synthetic.zones import SpendChange, generate_zones
 
-NAMES = (
-    "Madrid,Barcelona,Valencia,Sevilla,Málaga,Alicante,Vizcaya,Zaragoza,Murcia,A Coruña,Asturias,"
-    "Cádiz,Baleares,Granada,Las Palmas,Tenerife,Pontevedra,Valladolid,Navarra,Toledo"
-).split(",")
+NAMES = [
+    *("Madrid", "Barcelona", "Valencia", "Sevilla", "Málaga", "Alicante", "Vizcaya"),
+    *("Zaragoza", "Murcia", "A Coruña", "Asturias", "Cádiz", "Baleares", "Granada"),
+    *("Las Palmas", "Tenerife", "Pontevedra", "Valladolid", "Navarra", "Toledo"),
+]
 CHANNELS = {"meta_ads": "Meta", "youtube": "YouTube", "tiktok": "TikTok"}
 # Meta was switched off in some zones from the week 142.
 OFF = (3, 5, 7, 9, 12, 14, 17)

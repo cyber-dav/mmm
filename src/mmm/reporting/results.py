@@ -17,12 +17,13 @@ from mmm.optimization.advice import ChannelAdvice, advice
 from mmm.optimization.budget import usual_plan
 from mmm.reporting import cards
 from mmm.reporting.formats import between, channel_name, number
+from mmm.reporting.shop import shop_facts
 from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
 
 RESULTS = "results.json"
 # Raise it when the content changes, so that runs already made are read again.
-VERSION = 1
+VERSION = 2
 # Points of each curve, up to half again the highest spend seen.
 CURVE = np.linspace(0, 1.5, 31)
 VALUE = "valor"
@@ -153,6 +154,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         },
         "months": _months(dates, sales, spend, media),
         "google": google,
+        "shop": shop_facts(run, model),
         "channels": channels,
     }
 

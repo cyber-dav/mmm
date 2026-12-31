@@ -1,12 +1,13 @@
 // Pages with the results of an analysis: what to do, where sales come from and what happened later.
 import { h, api, busy, go, base, select, field, key, amount, icon, notice, card, list, when } from "./core.js";
 import { number, money, percent, span, short, track, reach, dotPile, stack, lines, curve, between } from "./charts.js";
+import { totalPart, mixPart, newcomersPart, profitPart, promotionsPart } from "./shop.js";
 
 const chosen = {}; // analysis that is open for each client
 const known = new Map(); // figures of each analysis, which never change
 const ACTIONS = { subir: "arrow-up", bajar: "arrow-down", probar: "flask", mantener: "equal" };
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const month = (text) => `${MONTHS[Number(text.slice(5, 7)) - 1]} ${text.slice(2, 4)}`;
+export const month = (text) => `${MONTHS[Number(text.slice(5, 7)) - 1]} ${text.slice(2, 4)}`;
 const day = (text) => new Date(`${text}T12:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 const one = (value) => number(value, 1);
 // Zones come without capitals or accents, so that every source names them alike.
@@ -48,11 +49,11 @@ function open(data, info, slot = "") {
 }
 const figure = (data, info, slot, text = info.value) => h("button", { className: "figure", title: "Ver qué significa y de dónde sale", onclick: () => open(data, info, slot) }, text, icon("info"));
 const tile = (title, value, note) => h("div", { className: "tile" }, h("p", { className: "soft small" }, title), h("div", { className: "big" }, value), note ? h("p", { className: "soft small" }, note) : null);
-const table = (titles, rows) => h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, titles.map((text, i) => h("th", { className: i ? "n" : "" }, text)))),
+export const table = (titles, rows) => h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, titles.map((text, i) => h("th", { className: i ? "n" : "" }, text)))),
   h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { className: i ? "n" : "" }, cell)))))));
-const tableOf = (title, ...rest) => h("details", {}, h("summary", {}, title), table(...rest));
+export const tableOf = (title, ...rest) => h("details", {}, h("summary", {}, title), table(...rest));
 const tag = (advice) => h("span", { className: `tag ${advice.action}` }, icon(ACTIONS[advice.action]), advice.title);
-const named = (item) => [key(item.slot), item.name];
+export const named = (item) => [key(item.slot), item.name];
 
 // What to do now
 
@@ -137,6 +138,7 @@ async function salesPage(state, body) {
   body.replaceChildren(...[top(state, data, () => salesPage(state, body)), card(h("div", {}, h("h2", {}, "De dónde vienen las ventas"), h("p", { className: "soft" }, "Cada barra es un mes. El color dice qué canal trajo esas ventas y el gris, las que habrían llegado sin publicidad de pago.")), bar, place, text),
     card(h("div", {}, h("h2", {}, "En todo el periodo"), h("p", { className: "soft" }, "Parte de las ventas que trajo cada canal. Pulsa una cifra para ver de dónde sale.")),
       h("div", { className: "advices" }, pieces.map((row) => h("div", { className: "line-up two" }, h("a", { className: "who", href: `#/cliente/${state.form.client}/canales/${row.c.channel}` }, named(row.c)), h("div", {}, track(row, limit, row.c.slot), figure(data, row.c.cards.share, row.c.slot, span(row.low, row.high, percent))))))),
+    profitPart(data), newcomersPart(data), mixPart(data), promotionsPart(data),
     card(h("div", {}, h("h2", {}, "¿Se parece el cálculo a la realidad?"), h("p", { className: "soft" }, `La línea son las ventas reales y la banda, lo que el cálculo esperaba. Acierta en ${inside} de ${data.dates.length} ${plural(data.unit)}. Eso descarta errores gordos, pero no demuestra que el reparto entre canales sea exacto.`)),
       lines({ labels, axis: data.dates.map(month), real: data.sales, low: data.expected.low, high: data.expected.high, format: short, name: "Ventas reales y esperadas", tips: labels.map((text, i) => `${text}\nVentas: ${cash(data.sales[i])}\nEsperadas: ${span(data.expected.low[i], data.expected.high[i], cash)}`) }),
       tableOf("Ver las cifras", ["Fecha", "Ventas", "Esperadas"], labels.map((text, i) => [text, cash(data.sales[i]), span(data.expected.low[i], data.expected.high[i], cash)])))].flat().filter(Boolean));
@@ -264,7 +266,7 @@ async function budgetPage(state, body) {
   list_(saved);
   body.replaceChildren(...[top(state, data, again), card(h("div", {}, h("h2", {}, "Prueba un reparto"), h("p", { className: "soft" }, `Mueve lo que gastas por ${data.unit} en cada canal y mira al momento qué pasaría. La marca de cada barra es lo que gastas hoy.`)),
     h("div", { className: "row" }, h("button", { onclick: () => all(usual) }, "Volver a hoy"), steps ? h("button", { onclick: () => all(steps) }, "Usar los pasos recomendados") : null), h("div", { className: "mixes" }, rows), result,
-    h("div", { className: "row" }, h("div", { className: "grow" }, name), h("button", { className: "main", onclick: keep }, "Guardar este plan"))), plans, bestPart(state, data, options, all)].flat().filter(Boolean));
+    h("div", { className: "row" }, h("div", { className: "grow" }, name), h("button", { className: "main", onclick: keep }, "Guardar este plan"))), totalPart(data, (values) => all(Object.fromEntries(Object.keys(plan).map((name_) => [name_, Math.round(values[name_] ?? 0)])))), bestPart(state, data, options, all), plans].flat().filter(Boolean));
   await ask();
 }
 
@@ -425,7 +427,7 @@ async function testsPage(state, body) {
     };
     draw();
   });
-  if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, cash, again)));
+  if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, state.form.currency, again)));
   parts.push(card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
     h("div", { className: "fields" }, field("Canal", select(all, ask.channel, (value) => { ask.channel = value; })), field("Qué hacer", select({ apagar: "Apagarlo en unas zonas", subir_y_bajar: "Bajarlo en unas y subirlo en otras" }, ask.design, (value) => { ask.design = value; }))),
     h("details", {}, h("summary", {}, "Dejar zonas fuera de la prueba"), h("p", { className: "soft small" }, "Marca las que no quieras tocar ni usar para comparar, como la zona donde más vendes."), h("div", { className: "chips" }, zones.zones.map((item) => {
@@ -435,17 +437,18 @@ async function testsPage(state, body) {
   body.replaceChildren(...parts.flat().filter(Boolean));
 }
 
-function keptTest(state, zones, test, cash, again) {
+function keptTest(state, zones, test, currency, again) {
   const path = `${base(state)}/zones/tests/${test.id}`;
   const act = (method, end = "") => busy(async () => { await api(method, path + end); await again(); });
   const { result } = test;
   const name = zones.names[test.channel] ?? test.channel;
+  const cash = (value) => money(value, currency);
   const early = zones.last < test.end;
   const shown = () => {
     const [mean, low, high] = result.roas;
     const labels = result.weekly.map((item) => day(item.fecha));
     const sure = result.change[2] < 0 || result.change[1] > 0;
-    return [notice(mean === null ? "warn" : sure ? "good" : "warn", mean === null ? "La prueba no mide nada: el gasto apenas cambió" : sure ? `Cada unidad gastada en ${name} trae entre ${one(low)} y ${one(high)} en ventas` : `No está claro que ${name} venda algo en esas zonas`,
+    return [notice(mean === null ? "warn" : sure ? "good" : "warn", mean === null ? "La prueba no mide nada: el gasto apenas cambió" : sure ? `Cada ${money(1, currency)} gastado en ${name} trae entre ${one(low)} y ${one(high)} en ventas` : `No está claro que ${name} venda algo en esas zonas`,
       h("p", {}, `En esas zonas se vendieron ${cash(result.sales)} y sin el cambio se habrían vendido unos ${cash(result.expected)}. La diferencia está entre ${cash(result.change[1])} y ${cash(result.change[2])}.`), result.notes.length ? list(result.notes) : null),
     lines({ labels, real: result.weekly.map((item) => item.ventas), low: null, high: null, extra: result.weekly.map((item) => item.ventas_esperadas), mark: result.weekly.findIndex((item) => item.prueba), format: short, name: "Ventas de las zonas de la prueba y lo que habrían vendido sin ella",
       tips: labels.map((text, i) => `${text}\nVentas: ${cash(result.weekly[i].ventas)}\nSin el cambio: ${cash(result.weekly[i].ventas_esperadas)}`) }),
