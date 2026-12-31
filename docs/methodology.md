@@ -107,6 +107,8 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - **Margen:** con `margin`, el siguiente euro compensa si vende más de 1/margen. Se dice «gana» o «pierde» solo con un 90 % de probabilidad.
 - **Experimento recomendado:** se simula cada prueba con cada resultado posible y se elige la que más estrecha el rango del siguiente euro, multiplicado por el gasto del canal. Supone un error de medida del 20 % de lo que vende el canal.
 
+- **Demanda compartida (`shared_demand`):** en clientes cuyo presupuesto sube con las ventas, la media de lo alto que está el gasto de cada canal entra como un factor más. Necesita tres canales. Si no, el modelo daría a los anuncios ventas que vienen de esa demanda.
+
 ### Del cálculo al informe
 
 - Cada análisis guarda la configuración, los datos, su huella (SHA-256), la versión del código y el modelo calculado. El resto de comandos trabaja sobre esa copia: cambiar después los datos o la configuración no altera un análisis hecho.

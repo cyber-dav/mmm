@@ -6,6 +6,7 @@ frequency: weekly        # weekly (semanal) o daily (diario)
 country: ES              # para los festivos nacionales
 currency: EUR
 # margin: 0.4            # de cada 100 de venta, cuánto queda antes de pagar publicidad
+# shared_demand: true    # si el presupuesto sube cuando se esperan más ventas (3 canales o más)
 adstock_window: 8        # cuántos periodos puede durar el efecto de un anuncio
 saturation: hill         # hill o logistic: cómo se agota el efecto al gastar más
 # Supuestos de partida, explicados en docs/methodology.md. roas_by_channel parte de un ROAS

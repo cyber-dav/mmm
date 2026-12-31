@@ -67,8 +67,9 @@ NOTES: dict[tuple[Question, str], str] = {
     "ventas que luego se devolvieron",
     ("paises", "no"): "Las ventas incluyen países donde no se anuncia. Lo mejor es dejar solo "
     "los países con publicidad",
-    ("presupuesto", "si"): "El presupuesto sube cuando se esperan más ventas. El modelo puede "
-    "dar a los anuncios ventas que habrían llegado igual, así que sus cifras pueden salir altas",
+    ("presupuesto", "si"): "El presupuesto sube cuando se esperan más ventas. Con tres canales "
+    "o más, si todos suben a la vez, el cálculo lo cuenta como más demanda. Aun así, sus cifras "
+    "pueden salir altas: compruébalas con un experimento",
 }
 TOPICS: dict[Question, str] = {
     "iva": "IVA", "devoluciones": "devoluciones", "paises": "países", "stock": "stock",
@@ -531,6 +532,7 @@ def to_config(form: ClientForm) -> ClientConfig:
         for role in used
         if role.kind in ("promocion", "stock", "control")
     ]
+    budget = form.answers.get("presupuesto")
     return ClientConfig(
         client=form.client,
         frequency=form.frequency,
@@ -549,6 +551,7 @@ def to_config(form: ClientForm) -> ClientConfig:
         sales_date_format=form.sales.date_format,
         sources=sources,
         margin=form.margin,
+        shared_demand=budget is not None and budget.value == "si",
         experiments=[_experiment(form, test, channels) for test in form.experiments],
         brand=BrandConfig(name=form.name, color=form.color, logo=form.logo),
     )

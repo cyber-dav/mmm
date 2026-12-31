@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from mmm.config import ChannelConfig, ClientConfig, ExperimentConfig
+from mmm.features.design import SHARED
 from mmm.ingest.schema import DataError
 from mmm.models.base import interval
 from mmm.models.priors import PRIOR_SETS
@@ -96,6 +97,18 @@ def test_prediction_survives_saving(
     np.testing.assert_allclose(loaded.predict(future)["media"], predicted["media"])
     np.testing.assert_allclose(loaded.media_draws(), model.media_draws())
     assert loaded.config == model.config
+
+
+@pytest.mark.slow
+def test_shared_demand_is_a_factor_and_survives_saving(shop: SyntheticData, tmp_path: Path) -> None:
+    config = shop.config.model_copy(update={"shared_demand": True})
+    model = PyMCMarketingMMM(config, sampler=QUICK).fit(shop.table.iloc[:TRAIN])
+    future = shop.table.iloc[TRAIN:]
+    model.save(tmp_path / "run")
+    loaded = PyMCMarketingMMM.load(tmp_path / "run")
+
+    assert SHARED in set(model.control_effects()["variable"])
+    np.testing.assert_allclose(loaded.predict(future)["media"], model.predict(future)["media"])
 
 
 @pytest.mark.slow

@@ -197,6 +197,9 @@ def fingerprint(form: ClientForm) -> str:
     for source in data["sources"].values():
         if not source["more"]:
             del source["more"]
+    budget = form.answers.get("presupuesto")
+    if budget and budget.value == "si":  # it did not change the calculation before
+        data["shared_demand"] = True
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 

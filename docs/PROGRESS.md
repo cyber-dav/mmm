@@ -382,7 +382,7 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - `margin` en la configuración: dice si el siguiente euro gana o pierde dinero.
 - Avisos de ventas raras, saltos y gasto con un cero de más (`ingest/oddities.py`), y de canales sin pruebas suficientes.
 - El reparto no sube Google de marca sin un experimento. Antes lo recomendaba, y en 7 de 8 tiendas vendía menos.
-- `shared_demand`: cuenta como demanda lo que todos los canales suben y bajan a la vez. Apagado, a la espera de Gema.
+- `shared_demand`: cuenta como demanda lo que todos los canales suben y bajan a la vez. Gema decidió usarlo solo en clientes cuyo presupuesto sube con las ventas: en la aplicación lo activa esa respuesta.
 
 **Límites**
 - El siguiente euro sigue sin ser fiable cuando el presupuesto sigue a las ventas: 2 de 6 casos dentro del rango.

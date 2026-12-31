@@ -224,6 +224,21 @@ def test_answers_warn_and_reach_the_calculation(web: TestClient, tmp_path: Path)
     assert "llevan IVA" in (folder / "metadata.json").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(("value", "shared"), [("si", True), ("no", False), ("nose", False)])
+def test_budget_that_follows_sales_changes_the_calculation(
+    web: TestClient, tmp_path: Path, value: str, shared: bool
+) -> None:
+    client = new(web)
+    path = f"/api/clients/{client}"
+    form = upload(web, client, "sales", sales()).json()["form"]
+    form["answers"] = {"presupuesto": {"value": value}}
+    web.put(path, json=form)
+    issues = web.post(f"{path}/check").json()["issues"]
+    config = load_config(tmp_path / "config" / "clients" / f"{client}.yaml")
+    assert config.shared_demand is shared
+    assert any("más demanda" in issue["message"] for issue in issues) is shared
+
+
 def test_margin_and_experiments_reach_the_configuration(web: TestClient, tmp_path: Path) -> None:
     client = new(web)
     path = f"/api/clients/{client}"
