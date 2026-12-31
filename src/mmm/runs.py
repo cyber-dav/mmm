@@ -129,10 +129,10 @@ class Run:
         """Fitted model."""
         return PyMCMarketingMMM.load(self.folder / "model")
 
-    def ways(self) -> list[BaseMMM]:
+    def ways(self, model: BaseMMM | None = None) -> list[BaseMMM]:
         """All the calculations of this shop: the main one and, if there is a doubt, another."""
         other = self.folder / OTHER_WAY
-        found: list[BaseMMM] = [self.model()]
+        found: list[BaseMMM] = [model or self.model()]
         if (other / "model.json").is_file():
             found.append(PyMCMarketingMMM.load(other))
         return found

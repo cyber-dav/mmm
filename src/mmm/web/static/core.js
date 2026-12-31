@@ -25,6 +25,7 @@ export async function api(method, path, body) {
   try { answer = await fetch(path, options); } catch {
     throw new Error("La aplicación no responde. Comprueba que su ventana sigue abierta.");
   }
+  if (answer.status === 401) window.location.assign("/entrar");
   const data = await answer.json();
   if (!answer.ok) throw new Error(data.error);
   return data;

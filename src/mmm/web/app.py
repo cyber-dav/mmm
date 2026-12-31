@@ -86,6 +86,7 @@ class Api:
         """Addresses of the application."""
         client = "/api/clients/{client}"
         table: list[tuple[str, str, Callable[..., Any]]] = [
+            ("GET", "/api/me", dict),  # the version with users answers this by itself
             ("GET", "/api/clients", self.clients),
             ("POST", "/api/clients", self.create),
             ("POST", "/api/demo", self.demo),

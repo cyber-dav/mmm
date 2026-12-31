@@ -18,7 +18,7 @@ from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM, interval
 from mmm.optimization.budget import Comparison, optimize, unproven, usual_plan
 from mmm.optimization.experiments import plan_experiments
-from mmm.optimization.profit import EARNS, LOSES, break_even, next_euro
+from mmm.optimization.profit import EARNS, LOSES, break_even, next_euro, pooled
 from mmm.runs import Run
 
 Action = Literal["subir", "bajar", "mantener", "probar"]
@@ -95,13 +95,13 @@ def advice(run: Run, model: BaseMMM) -> Advice:
     usual = usual_plan(model)
     tested = {experiment.channel for experiment in config.experiments}
     weak, held = set(weak_channels(model)) - tested, unproven(config)
-    pays = None
+    pays, ways = None, run.ways(model)
     if config.margin is not None:
-        found = next_euro(model, config.margin)
+        found = next_euro(ways, config.margin)
         pays = dict(zip(found["canal"], found["resultado"], strict=True))
     given = build_advice(
         optimize(model, float(usual.sum()), held=held, fixed=weak),
-        model.roas_draws()[1],
+        pooled([way.roas_draws()[1] for way in ways]),
         list(usual.index),
         tested,
         weak,

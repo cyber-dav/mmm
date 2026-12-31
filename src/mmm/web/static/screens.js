@@ -53,6 +53,7 @@ export const table = (titles, rows) => h("div", { className: "scroll" }, h("tabl
   h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { className: i ? "n" : "" }, cell)))))));
 export const tableOf = (title, ...rest) => h("details", {}, h("summary", {}, title), table(...rest));
 const tag = (advice) => h("span", { className: `tag ${advice.action}` }, icon(ACTIONS[advice.action]), advice.title);
+const onlyEditors = (box) => { box?.classList.add("edit"); return box; };
 export const named = (item) => [key(item.slot), item.name];
 
 // What to do now
@@ -76,7 +77,7 @@ async function summaryPage(state, body) {
   body.replaceChildren(...[top(state, data, again),
     h("section", { className: "decision" }, h("p", { className: "small" }, "Qué hacer ahora"), h("h2", {}, tied(data.headline[0])), h("p", {}, data.headline[1]),
       data.caution ? h("p", { className: "small" }, "Tómalo como una prueba, no como una certeza. ", data.caution) : null,
-      changes ? h("div", { className: "row" }, h("button", { className: "main", onclick: keep }, "Guardar estos cambios como plan"), h("a", { className: "button", href: `#/cliente/${state.form.client}/presupuesto` }, "Probar otras cantidades")) : null),
+      changes ? h("div", { className: "row" }, h("button", { className: "main edit", onclick: keep }, "Guardar estos cambios como plan"), h("a", { className: "button", href: `#/cliente/${state.form.client}/presupuesto` }, "Probar otras cantidades")) : null),
     h("div", { className: "tiles" }, tile("Ventas que trajo la publicidad", figure(data, data.ads.card, 1, span(data.ads.share.low, data.ads.share.high, percent)), "De todas las ventas del periodo"),
       tile(`Gasto por ${data.unit}`, data.step === data.usual ? cash(data.usual) : `${cash(data.usual)} → ${cash(data.step)}`, data.step === data.usual ? "El de los últimos tres meses" : "Hoy y tras el primer paso"),
       data.needed ? tile("Para no perder dinero", one(data.needed), `Ventas que debe traer cada ${data.coin} en anuncios, con un margen del ${percent(data.margin)}`) : null),
@@ -84,7 +85,7 @@ async function summaryPage(state, body) {
       h("div", { className: "advices" }, rows.map((c) => h("div", { className: "line-up" }, h("a", { className: "who", href: `#/cliente/${state.form.client}/canales/${c.channel}` }, named(c)), h("div", {}, tag(c.advice), h("p", { className: "soft small" }, c.advice.how)),
         h("div", {}, track(c.next, limit, c.slot, data.needed), figure(data, c.cards.next, c.slot, span(c.next.low, c.next.high, one))))))) : null,
     data.experiment ? card(h("h2", {}, "Qué lo aclararía más"), h("p", {}, data.experiment), h("div", {}, h("a", { className: "button", href: `#/cliente/${state.form.client}/pruebas` }, icon("flask"), "Preparar la prueba"))) : null,
-    doubts.length ? card(h("h2", {}, "Qué puede fallar"), list(doubts), !open_ && data.margin !== null ? null : h("div", {}, h("a", { className: "button", href: `#/cliente/${state.form.client}/datos/preguntas` }, "Contestar lo que falta"))) : null].flat().filter(Boolean));
+    doubts.length ? card(h("h2", {}, "Qué puede fallar"), list(doubts), !open_ && data.margin !== null ? null : h("div", { className: "edit" }, h("a", { className: "button", href: `#/cliente/${state.form.client}/datos/preguntas` }, "Contestar lo que falta"))) : null].flat().filter(Boolean));
 }
 
 // Where sales come from
@@ -260,13 +261,13 @@ async function budgetPage(state, body) {
     plans.replaceChildren(card(h("div", {}, h("h2", {}, "Planes guardados"), h("p", { className: "soft" }, items.length ? "Compáralos y elige uno. Al empezarlo, el Seguimiento mirará si se cumple." : "Todavía no hay ninguno. Mueve los canales y guarda el resultado para compararlo con otros.")),
       items.length ? table(["Plan", `Gasto por ${data.unit}`, "Cambio en ventas", "Cambio en beneficio", ""], items.map((item) => [h("span", {}, item.name, h("br"), h("span", { className: "soft small" }, item.start ? `En marcha desde el ${day(item.start)}` : `Guardado el ${day(item.created.slice(0, 10))}${item.run === runOf(state).id ? "" : ", con otro análisis"}`)),
         cash(total(item.spend)), span(...item.sales, cash), item.profit ? span(...item.profit, cash) : "Sin margen", h("span", { className: "row end" }, h("button", { onclick: () => { all(Object.fromEntries(Object.keys(plan).map((key_) => [key_, item.spend[key_] ?? 0]))); scrollTo({ top: 0, behavior: "smooth" }); } }, "Ver"),
-          item.start ? h("a", { className: "button", href: `#/cliente/${state.form.client}/seguimiento` }, "Seguimiento") : h("button", { onclick: () => begin(state, item, list_) }, "Empezarlo"),
-          h("button", { className: "round", "aria-label": `Quitar ${item.name}`, onclick: busy(async () => list_(await api("DELETE", `${base(state)}/plans/${item.id}`))) }, icon("x")))])) : null));
+          item.start ? h("a", { className: "button", href: `#/cliente/${state.form.client}/seguimiento` }, "Seguimiento") : h("button", { className: "edit", onclick: () => begin(state, item, list_) }, "Empezarlo"),
+          h("button", { className: "round edit", "aria-label": `Quitar ${item.name}`, onclick: busy(async () => list_(await api("DELETE", `${base(state)}/plans/${item.id}`))) }, icon("x")))])) : null));
   };
   list_(saved);
   body.replaceChildren(...[top(state, data, again), card(h("div", {}, h("h2", {}, "Prueba un reparto"), h("p", { className: "soft" }, `Mueve lo que gastas por ${data.unit} en cada canal y mira al momento qué pasaría. La marca de cada barra es lo que gastas hoy.`)),
     h("div", { className: "row" }, h("button", { onclick: () => all(usual) }, "Volver a hoy"), steps ? h("button", { onclick: () => all(steps) }, "Usar los pasos recomendados") : null), h("div", { className: "mixes" }, rows), result,
-    h("div", { className: "row" }, h("div", { className: "grow" }, name), h("button", { className: "main", onclick: keep }, "Guardar este plan"))), totalPart(data, (values) => all(Object.fromEntries(Object.keys(plan).map((name_) => [name_, Math.round(values[name_] ?? 0)])))), bestPart(state, data, options, all), plans].flat().filter(Boolean));
+    h("div", { className: "row edit" }, h("div", { className: "grow" }, name), h("button", { className: "main", onclick: keep }, "Guardar este plan"))), totalPart(data, (values) => all(Object.fromEntries(Object.keys(plan).map((name_) => [name_, Math.round(values[name_] ?? 0)])))), onlyEditors(bestPart(state, data, options, all)), plans].flat().filter(Boolean));
   await ask();
 }
 
@@ -322,14 +323,14 @@ async function trackingPage(state, body) {
 
 function waitingPlan(state, data, plan, again) {
   const cash = (value) => money(value, data.currency);
-  return card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, plan.name), h("p", { className: "soft" }, "Guardado, sin empezar")), h("div", { className: "row" }, h("button", { className: "main", onclick: () => begin(state, plan, again) }, "Empezarlo"),
+  return card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, plan.name), h("p", { className: "soft" }, "Guardado, sin empezar")), h("div", { className: "row edit" }, h("button", { className: "main", onclick: () => begin(state, plan, again) }, "Empezarlo"),
     h("button", { onclick: busy(async () => { await api("DELETE", `${base(state)}/plans/${plan.id}`); await again(); }) }, "Quitar"))),
   table(["Canal", "Hoy", "Plan"], data.channels.filter((c) => c.channel in plan.spend).map((c) => [named(c), cash(plan.usual[c.channel]), cash(plan.spend[c.channel])])));
 }
 
 async function startedPlan(state, plan, again) {
   const head = h("div", { className: "row spread" }, h("div", {}, h("h2", {}, plan.name), h("p", { className: "soft" }, `En marcha desde el ${day(plan.start)}`)),
-    h("button", { onclick: busy(async () => { await api("PUT", `${base(state)}/plans/${plan.id}`, { start: null }); await again(); }) }, "Dejar de seguirlo"));
+    h("button", { className: "edit", onclick: busy(async () => { await api("PUT", `${base(state)}/plans/${plan.id}`, { start: null }); await again(); }) }, "Dejar de seguirlo"));
   let found;
   try { found = await api("GET", `${base(state)}/plans/${plan.id}/progress`); } catch (error) { return card(head, notice("warn", "No se puede comparar", h("p", {}, error.message))); }
   const cash = (value) => money(value, found.currency);
@@ -428,12 +429,12 @@ async function testsPage(state, body) {
     draw();
   });
   if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, state.form.currency, again)));
-  parts.push(card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
+  parts.push(...[card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
     h("div", { className: "fields" }, field("Canal", select(all, ask.channel, (value) => { ask.channel = value; })), field("Qué hacer", select({ apagar: "Apagarlo en unas zonas", subir_y_bajar: "Bajarlo en unas y subirlo en otras" }, ask.design, (value) => { ask.design = value; }))),
     h("details", {}, h("summary", {}, "Dejar zonas fuera de la prueba"), h("p", { className: "soft small" }, "Marca las que no quieras tocar ni usar para comparar, como la zona donde más vendes."), h("div", { className: "chips" }, zones.zones.map((item) => {
       const button = h("button", { type: "button", className: "chip light", "aria-pressed": "false", onclick: () => { const on = ask.excluded.includes(item.zone); ask.excluded = on ? ask.excluded.filter((zone) => zone !== item.zone) : [...ask.excluded, item.zone]; button.setAttribute("aria-pressed", String(!on)); } }, `${placeName(item.zone)} · ${percent(item.share)}`);
       return button;
-    }))), h("div", {}, h("button", { className: "main", onclick: find }, "Buscar zonas y fechas")), out), donePart(state, zones, all, again));
+    }))), h("div", {}, h("button", { className: "main", onclick: find }, "Buscar zonas y fechas")), out), donePart(state, zones, all, again)].map(onlyEditors));
   body.replaceChildren(...parts.flat().filter(Boolean));
 }
 
@@ -454,10 +455,10 @@ function keptTest(state, zones, test, currency, again) {
       tips: labels.map((text, i) => `${text}\nVentas: ${cash(result.weekly[i].ventas)}\nSin el cambio: ${cash(result.weekly[i].ventas_esperadas)}`) }),
     h("p", { className: "soft small" }, "Línea continua: ventas reales. Línea de puntos: lo que se habría vendido sin el cambio. La raya vertical marca el inicio.")];
   };
-  return card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, `${test.design === "apagar" ? "Apagar" : "Bajar y subir"} ${name}`), h("p", { className: "soft" }, `Del ${day(test.start)} al ${day(test.end)}`)), h("button", { onclick: act("DELETE") }, "Quitar")),
+  return card(h("div", { className: "row spread" }, h("div", {}, h("h2", {}, `${test.design === "apagar" ? "Apagar" : "Bajar y subir"} ${name}`), h("p", { className: "soft" }, `Del ${day(test.start)} al ${day(test.end)}`)), h("button", { className: "edit", onclick: act("DELETE") }, "Quitar")),
     h("p", {}, h("span", { className: "soft" }, test.design === "apagar" ? "Apagado en: " : "A la mitad en: "), test.changed.map(placeName).join(", ")),
-    result ? shown() : early ? notice("", "Esperando los datos", h("p", {}, `Cambia tú las campañas esos días: la aplicación no las toca. Cuando acabe, sube los archivos nuevos y pulsa Revisar. Hoy los datos llegan hasta el ${day(zones.last)}.`)) : h("div", {}, h("button", { className: "main", onclick: act("POST", "/measure") }, "Ver qué midió")),
-    result && result.roas[0] !== null ? (test.used ? h("p", { className: "soft" }, "El próximo cálculo ya usará esta prueba. Falta revisar los datos y volver a calcular.") : h("div", { className: "row" }, h("button", { className: "main", onclick: act("POST", "/use") }, "Usarla en el próximo cálculo"), h("p", { className: "soft small" }, "Afina el dato de este canal más que cualquier otra cosa."))) : null);
+    result ? shown() : early ? notice("", "Esperando los datos", h("p", {}, `Cambia tú las campañas esos días: la aplicación no las toca. Cuando acabe, sube los archivos nuevos y pulsa Revisar. Hoy los datos llegan hasta el ${day(zones.last)}.`)) : h("div", { className: "edit" }, h("button", { className: "main", onclick: act("POST", "/measure") }, "Ver qué midió")),
+    result && result.roas[0] !== null ? (test.used ? h("p", { className: "soft" }, "El próximo cálculo ya usará esta prueba. Falta revisar los datos y volver a calcular.") : h("div", { className: "row edit" }, h("button", { className: "main", onclick: act("POST", "/use") }, "Usarla en el próximo cálculo"), h("p", { className: "soft small" }, "Afina el dato de este canal más que cualquier otra cosa."))) : null);
 }
 
 // A test that was made without preparing it here

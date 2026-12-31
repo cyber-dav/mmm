@@ -26,6 +26,7 @@ def main(root: Path, client: str, quick: bool) -> None:
         from mmm.config import load_config
         from mmm.ingest.build import load_dataset
         from mmm.pipeline import check_run, fit_run, write_report
+        from mmm.reporting.results import results
 
         config = load_config(space.config_path(client))
         dataset = load_dataset(space.processed / client)
@@ -42,6 +43,8 @@ def main(root: Path, client: str, quick: bool) -> None:
             check_run(run, step=step)
         reporter.update(step="Creando el informe", done=reporter.job["total"])
         write_report(run)
+        if not quick:
+            results(run)
         reporter.finish(state="done", run=run.id)
     except ValueError as error:
         traceback.print_exc()

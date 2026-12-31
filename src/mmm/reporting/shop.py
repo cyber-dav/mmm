@@ -52,6 +52,10 @@ def _monthly(table: pd.DataFrame, wanted: dict[str, str]) -> list[dict[str, Any]
             name: round(float(rows[column].sum())) if rows[column].notna().all() else None
             for name, column in present.items()
         }
+        # Whatever is not new is from people who had already bought.
+        new = amounts.get("nuevos")
+        if new is not None and amounts.get("recurrentes") is None:
+            amounts["recurrentes"] = round(float(rows[SALES].sum())) - new
         out.append({"month": str(month), "sales": round(float(rows[SALES].sum()))} | amounts)
     return out
 
@@ -61,7 +65,9 @@ def _places(sales: pd.DataFrame | None) -> list[dict[str, Any]]:
     if sales is None or sales.empty:
         return []
     totals = sales.groupby("canal_venta")[SALES].sum().sort_values(ascending=False)
-    rows = [{"name": str(name), "sales": round(float(value))} for name, value in totals.items()]
+    rows: list[dict[str, Any]] = [
+        {"name": str(name), "sales": round(float(value))} for name, value in totals.items()
+    ]
     rest = sum(row["sales"] for row in rows[MOST:])
     return [*rows[:MOST], *([{"name": "Otros", "sales": rest}] if rest else [])]
 

@@ -111,6 +111,7 @@ def workbook(data: dict[str, Any]) -> bytes:
         ],
         [None, MONEY, MONEY, MONEY],
     )
+    _shop(book, data)
     _sheet(
         book,
         "Comprobaciones",
@@ -121,6 +122,81 @@ def workbook(data: dict[str, Any]) -> bytes:
     out = BytesIO()
     book.save(out)
     return out.getvalue()
+
+
+def _shop(book: Workbook, data: dict[str, Any]) -> None:
+    """Sheets that exist only when the client gave the data for them."""
+    shop, currency = data["shop"], data["currency"]
+    names = {c["channel"]: c["name"] for c in data["channels"]} | {"total": "Todos"}
+    ends = (("minimo", "mínimo"), ("maximo", "máximo"))
+    if shop["budget"]:
+        metrics = (
+            ("ventas", "Ventas de la publicidad"),
+            ("beneficio", "Beneficio"),
+            ("mejora", "Beneficio respecto a hoy"),
+        )
+        _sheet(
+            book,
+            "Presupuesto total",
+            [f"Gasto por {data['unit']} ({currency})"]
+            + [f"{title}, {end}" for _, title in metrics for _, end in ends]
+            + ["Probabilidad de ganar más que hoy"],
+            [
+                [row["gasto"]]
+                + [row[f"{key}_{end}"] for key, _ in metrics for end, _ in ends]
+                + [None if row["nivel"] == 1 else row["probabilidad"]]
+                for row in shop["budget"]["levels"]
+            ],
+            [*[MONEY] * 7, SHARE],
+        )
+    if shop["profit"]:
+        _sheet(
+            book,
+            "Beneficio",
+            [
+                "Canal",
+                f"Gasto ({currency})",
+                "Ventas que trajo",
+                "Beneficio, mínimo",
+                "Beneficio, máximo",
+                "Probabilidad de haber ganado dinero",
+            ],
+            [
+                [
+                    names[row["canal"]],
+                    row["gasto"],
+                    row["ventas"],
+                    row["beneficio_minimo"],
+                    row["beneficio_maximo"],
+                    row["probabilidad"],
+                ]
+                for row in shop["profit"]
+            ],
+            [None, *[MONEY] * 4, SHARE],
+        )
+    if shop["customers"]:
+        _sheet(
+            book,
+            "Clientes nuevos",
+            [
+                "Canal",
+                "Parte de sus ventas a clientes nuevos, mínimo",
+                "Parte, máximo",
+                "Coste de cada cliente nuevo, mínimo",
+                "Coste, máximo",
+            ],
+            [
+                [
+                    names[row["canal"]],
+                    row["parte_nuevos_minimo"],
+                    row["parte_nuevos_maximo"],
+                    row.get("coste_cliente_minimo"),
+                    row.get("coste_cliente_maximo"),
+                ]
+                for row in shop["customers"]["channels"]
+            ],
+            [None, SHARE, SHARE, MONEY, MONEY],
+        )
 
 
 def _notes(book: Workbook, data: dict[str, Any]) -> None:

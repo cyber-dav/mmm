@@ -2,11 +2,13 @@
 
 import json
 import time
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
+from openpyxl import load_workbook
 from starlette.testclient import TestClient
 
 from mmm.config import ClientConfig, load_config
@@ -396,3 +398,27 @@ def test_quick_calculation_from_the_page(web: TestClient) -> None:
         assert answer.json()["verdict"] == "bloqueado"
         assert "channels" not in answer.json()
     assert web.post(f"{path}/budget", json={"budget": -1}).status_code == 400
+
+    data = web.get(f"{path}/results").json()
+    assert len(data["dates"]) == len(data["sales"]) == len(data["channels"][0]["spend"])
+    for month in data["months"]:
+        parts = [month["base"], *month["channels"].values()]
+        assert sum(part["mid"] for part in parts) == pytest.approx(month["sales"], rel=0.01)
+    for channel in data["channels"]:
+        assert channel["next"]["low"] <= channel["next"]["mid"] <= channel["next"]["high"]
+        for card in channel["cards"].values():
+            assert all(card[name] for name in ("title", "value", "says", "do", "read", "source"))
+            assert len(card["dots"]) in (0, 20)
+    first, last = data["dates"][0], data["dates"][-1]
+    everything = web.get(f"{path}/period/{first}/{last}").json()
+    assert everything["sales"] == pytest.approx(sum(m["sales"] for m in data["months"]), abs=50)
+    book = load_workbook(BytesIO(web.get(f"{path}/tables").content))
+    assert {"Léeme", "Canales", "Por mes", "Curvas", "Comprobaciones"} <= set(book.sheetnames)
+    assert str(book["Léeme"]["A1"].value).startswith("PROVISIONAL")
+    # Nor can a plan be decided with it.
+    plans = f"/api/clients/{client}/plans"
+    body = {"run": state["runs"][0]["id"], "name": "Mi plan", "plan": plan}
+    assert "no permite" in web.post(plans, json=body).json()["error"]
+    assert web.get(plans).json() == []
+    overview = next(c for c in web.get("/api/clients").json() if c["client"] == client)
+    assert overview["summary"] is None

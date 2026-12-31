@@ -86,6 +86,8 @@ NOTES: dict[tuple[Question, str], str] = {
     ("presupuesto", "si"): "El presupuesto sube cuando se esperan más ventas. Con tres canales "
     "o más, si todos suben a la vez, el cálculo lo cuenta como más demanda. Aun así, sus cifras "
     "pueden salir altas: compruébalas con un experimento",
+    ("presupuesto", "nose"): "Como no se sabe si el presupuesto sube con las ventas, se calcula "
+    "de las dos formas y solo se aconseja lo que sale en las dos. Tarda algo más",
 }
 TOPICS: dict[Question, str] = {
     "iva": "IVA", "devoluciones": "devoluciones", "paises": "países", "stock": "stock",
@@ -684,6 +686,7 @@ def to_config(form: ClientForm) -> ClientConfig:
         extras=[_extra(kind, extra) for kind, extra in form.extras.items()],
         margin=form.margin,
         shared_demand=budget is not None and budget.value == "si",
+        demand_unsure=budget is not None and budget.value == "nose",
         experiments=[_experiment(form, test, channels) for test in form.experiments],
         brand=BrandConfig(name=form.name, color=form.color, logo=form.logo),
     )

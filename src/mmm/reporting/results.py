@@ -15,6 +15,7 @@ from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.advice import ChannelAdvice, advice
 from mmm.optimization.budget import usual_plan
+from mmm.optimization.profit import pooled
 from mmm.reporting import cards
 from mmm.reporting.formats import between, channel_name, number
 from mmm.reporting.shop import shop_facts
@@ -56,7 +57,8 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         f"{dates.iloc[-1]:%d/%m/%Y}",
         [*factors, "la época del año"],
     )
-    average, marginal = model.roas_draws()
+    average, _ = model.roas_draws()
+    marginal = pooled([way.roas_draws()[1] for way in run.ways(model)])
     carry, spend = model.carryover_draws(), model.training_spend()
     curves = model.steady_draws(CURVE[:, None] * spend.max().to_numpy())
     expected = model.fitted_values()

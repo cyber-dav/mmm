@@ -143,7 +143,7 @@ async function client(id, tab, extra) {
   const finished = { datos: state.checked, calculo: state.runs.length > 0 };
   const closed = tab in SCREENS && !state.runs.length;
   const body = h("div", { className: "sections" }, h("p", { className: "soft" }, "Abriendo…"));
-  view.replaceChildren(h("div", { className: "client" }, h("nav", { className: "tabs", "aria-label": "Apartados del cliente" }, Object.entries(groups).map(([title, tabs]) => [h("h2", {}, title), Object.entries(tabs).map(([key, [name, text]]) => {
+  view.replaceChildren(h("div", { className: "client" }, h("nav", { className: "tabs", "aria-label": "Apartados del cliente" }, Object.entries(groups).filter(([title]) => title !== "Preparar" || !document.body.classList.contains("reader")).map(([title, tabs]) => [h("h2", {}, title), Object.entries(tabs).map(([key, [name, text]]) => {
     const off = key in SCREENS && !state.runs.length;
     return h("a", { href: off ? undefined : `#/cliente/${id}/${key}`, "aria-current": key === tab ? "page" : null, "aria-disabled": off ? "true" : null }, icon(finished[key] ? "check" : name), text);
   })])), h("div", { className: "inside" }, h("h1", {}, state.form.name), body)));
@@ -568,4 +568,8 @@ document.addEventListener("pointermove", (event) => {
 addEventListener("hashchange", route);
 const back = new URLSearchParams(location.search ?? "").get("conectado"); // after giving permission on a platform
 if (back) history.replaceState(null, "", `/#/cliente/${encodeURIComponent(back)}/datos/archivos`);
+// Only the version with users says who is looking. Readers cannot change anything.
+const me = await api("GET", "/api/me").catch(() => ({}));
+document.body.classList.toggle("reader", me.role === "lector");
+if (me.name) document.querySelector(".nav").after(h("p", { className: "who-am-i soft small" }, me.name, " ", h("a", { href: "/clave" }, "Cambiar contraseña"), " ", h("form", { method: "post", action: "/salir" }, h("button", { className: "link" }, "Salir"))));
 route();

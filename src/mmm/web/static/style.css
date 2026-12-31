@@ -164,6 +164,8 @@ details > :not(summary) { margin-top: 14px; }
 .folds > details > summary { display: flex; gap: 12px; align-items: center; min-height: 44px; list-style: none; color: var(--bone); } .folds > details > summary::-webkit-details-marker { display: none; } .folds summary .icon { width: 18px; height: 18px; color: var(--smoke); } .folds > details:first-child { border-top: 0; }
 .folds details details > summary { min-height: 32px; color: var(--ash); }
 
+.reader .edit { display: none; } .who-am-i { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; margin-top: 8px; } .who-am-i form { display: inline; }
+
 /* Messages: an icon and words, never colour alone */
 .notice { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 4px 14px; border: 1px solid var(--rule); border-radius: 24px; padding: 22px 26px; }
 .notice > * { grid-column: 2; } .notice > .icon { grid-column: 1; grid-row: 1; margin-top: 3px; }

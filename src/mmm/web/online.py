@@ -37,7 +37,10 @@ TRIES, TRIES_ADDRESS, WINDOW = 5, 30, 15 * 60
 MAX_FORM = 4096
 CLIENT = re.compile(r"/api/clients/([^/]+)(/.*)?")
 # What a reader can look at, and the only question that changes nothing.
-READ = re.compile(r"(?:|/runs/[^/]+/(?:report|budget))")
+READ = re.compile(
+    r"(?:|/runs/[^/]+/(?:report|budget|results|tables|period/[^/]+/[^/]+)"
+    r"|/plans(?:/[^/]+/progress)?|/zones)"
+)
 ASK = re.compile(r"/runs/[^/]+/what-if")
 
 
