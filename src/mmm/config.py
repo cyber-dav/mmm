@@ -196,10 +196,6 @@ class ClientConfig(StrictModel):
     sources: list[SourceConfig] = []
     extras: list[ExtraConfig] = []
     experiments: list[ExperimentConfig] = []
-    # Whether someone sets the spend of each zone by hand, without following its sales.
-    zones_by_hand: bool = False
-    # What the comparison between zones says. The tool fills it in; see evaluation.zone_panel.
-    zone_evidence: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()
     brand: BrandConfig = BrandConfig()
 
@@ -232,7 +228,7 @@ class ClientConfig(StrictModel):
         kinds = [extra.kind for extra in self.extras]
         if len(kinds) != len(set(kinds)):
             raise ValueError("Hay varios archivos del mismo tipo en «extras». Usa «more_files»")
-        for experiment in [*self.experiments, *self.zone_evidence]:
+        for experiment in self.experiments:
             if experiment.channel not in self.channel_names:
                 raise ValueError(
                     f"Hay un experimento de un canal sin definir: {experiment.channel}"

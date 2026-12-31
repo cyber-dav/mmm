@@ -52,7 +52,6 @@ def _silent(_: str) -> None:
 def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool) -> Run:
     """Fit the model, save it as a new run and check the calculation."""
     sampler = QUICK if quick else None
-    config, zones = with_zone_evidence(config, dataset)
     model = PyMCMarketingMMM(config, sampler=sampler).fit(dataset.table)
     run = Run.create(runs_dir, config, dataset, model, draft=quick)
     checks = [
@@ -64,7 +63,7 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     model.contributions().to_csv(run.folder / "contributions.csv", index=False)
     model.roas().to_csv(run.folder / "roas.csv", index=False)
     model.response_curves().to_csv(run.folder / "response_curves.csv", index=False)
-    if zones is not None:
+    if (zones := zone_panel(config, dataset)) is not None:
         run.write_json(ZONE_PANEL, zones)
     if enough_history(dataset.table, config):
         run.write_json(CUSTOMERS, customers_reading(model, dataset.table, config))
@@ -80,38 +79,33 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     return run
 
 
-def with_zone_evidence(
-    config: ClientConfig, dataset: Dataset
-) -> tuple[ClientConfig, dict[str, Any] | None]:
-    """Add what the zones say to the configuration, if someone sets their spend by hand.
+def zone_panel(config: ClientConfig, dataset: Dataset) -> dict[str, Any] | None:
+    """What the comparison between zones says. None if there are no sales by zone.
 
     Returns:
-        The configuration to fit, and the readings to save: ``channels`` with one entry per
-        channel, or ``error`` with the reason why the zones could not be compared.
+        ``channels``, with one entry per channel whose spend is known by zone, and ``error``
+        with the reason if the zones could not be compared.
     """
     zones = dataset.extras.get(ZONES)
-    if not config.zones_by_hand or zones is None:
-        return config, None
+    if zones is None:
+        return None
     try:
         found = read_zones(zones, config.channel_names)
     except DataError as error:
-        return config, {"channels": [], "error": str(error)}
-    # An experiment on the channel already measured the same, and better.
-    tested = {experiment.channel for experiment in config.experiments}
-    evidence = [r.experiment for r in found if r.experiment and r.channel not in tested]
+        return {"channels": [], "error": str(error)}
     rows = [
         {
-            "canal": r.channel,
-            "roas_marginal": r.roas_marginal[0],
-            "roas_marginal_minimo": r.roas_marginal[1],
-            "roas_marginal_maximo": r.roas_marginal[2],
-            "movimiento": r.movement,
-            "usado": r.usable and r.channel not in tested,
-            "motivos": r.notes,
+            "canal": reading.channel,
+            "roas_marginal": reading.roas_marginal[0],
+            "roas_marginal_minimo": reading.roas_marginal[1],
+            "roas_marginal_maximo": reading.roas_marginal[2],
+            "movimiento": reading.movement,
+            "util": reading.usable,
+            "motivos": reading.notes,
         }
-        for r in found
+        for reading in found
     ]
-    return config.model_copy(update={"zone_evidence": evidence}), {"channels": rows}
+    return {"channels": rows, "error": None}
 
 
 def needs_other_way(config: ClientConfig) -> bool:

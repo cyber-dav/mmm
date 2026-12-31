@@ -137,6 +137,16 @@ class Run:
             found.append(PyMCMarketingMMM.load(other))
         return found
 
+    def zone_ranges(self) -> dict[str, tuple[float, float]]:
+        """Range of the next euro of each channel, according to the zones, where it is useful."""
+        if not (self.folder / ZONE_PANEL).is_file():
+            return {}
+        return {
+            row["canal"]: (row["roas_marginal_minimo"], row["roas_marginal_maximo"])
+            for row in self.read_json(ZONE_PANEL)["channels"]
+            if row["util"]
+        }
+
     def save_checks(self, stage: str, checks: list[Check]) -> None:
         """Write the checks of a stage, replacing earlier ones of the same stage."""
         self.write_json(f"checks_{stage}.json", [check.to_dict() for check in checks])

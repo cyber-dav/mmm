@@ -57,3 +57,13 @@ def test_expected_narrowing_matches_the_normal_formula() -> None:
     first = plan_experiments(model([3.0], [1.0], [100.0]), error=1 / 3)
     # Doubt and measuring error have the same size, so the range shrinks by the root of two.
     assert (first["ancho_despues"] / first["ancho"]).iloc[0] == pytest.approx(0.707, abs=0.04)
+
+
+def test_zones_only_make_the_reading_more_careful() -> None:
+    lines = model([5, 5, 2.5], [0.8, 0.8, 0.8], [10, 10, 10])
+    zones = {"a": (1.0, 6.0), "b": (3.0, 6.0), "c": (0.5, 2.0)}
+    result = next_euro(lines, margin=0.4, zones=zones)
+    assert result["resultado"].tolist() == ["dudoso", "gana", "pierde"]
+    # A channel that is doubtful or loses money never becomes one that earns it.
+    good = next_euro(model([1, 2.5], [0.2, 0.8], [10, 10]), 0.4, {"a": (4, 6), "b": (4, 6)})
+    assert good["resultado"].tolist() == ["pierde", "dudoso"]

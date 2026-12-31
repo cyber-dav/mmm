@@ -1,6 +1,6 @@
 """Whether the next euro of each channel earns or loses money, given the client's margin."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -23,13 +23,20 @@ def break_even(margin: float) -> float:
     return 1 / margin
 
 
-def next_euro(model: BaseMMM | Sequence[BaseMMM], margin: float) -> pd.DataFrame:
+def next_euro(
+    model: BaseMMM | Sequence[BaseMMM],
+    margin: float,
+    zones: Mapping[str, tuple[float, float]] | None = None,
+) -> pd.DataFrame:
     """Compare what the next euro sells in each channel with what it must sell.
 
     Args:
         model: Fitted model, or several ways of calculating the same shop. With several, the
             range covers them all and nothing is clear unless every one of them says it.
         margin: Share of each sale left before advertising.
+        zones: Range of the next euro of some channels according to their zones. If all of it
+            is below what is needed, a doubtful channel loses money; and it only earns money
+            if all of it is above.
 
     Returns:
         One row per channel with the marginal ROAS and its range, the lowest one that pays,
@@ -43,6 +50,15 @@ def next_euro(model: BaseMMM | Sequence[BaseMMM], margin: float) -> pd.DataFrame
     for j, name in enumerate(models[0].training_spend().columns):
         mean, low, high = interval(pooled([way[:, j] for way in ways]))
         chances = [float((way[:, j] > needed).mean()) for way in ways]
+        result = (
+            EARNS
+            if min(chances) >= CONFIDENT
+            else LOSES
+            if max(chances) <= 1 - CONFIDENT
+            else UNCLEAR
+        )
+        if zones and name in zones:
+            result = _with_zones(result, zones[name], needed)
         rows.append(
             {
                 "canal": name,
@@ -51,14 +67,19 @@ def next_euro(model: BaseMMM | Sequence[BaseMMM], margin: float) -> pd.DataFrame
                 "roas_marginal_maximo": high,
                 "minimo_rentable": needed,
                 "probabilidad": float(np.mean(chances)),
-                "resultado": EARNS
-                if min(chances) >= CONFIDENT
-                else LOSES
-                if max(chances) <= 1 - CONFIDENT
-                else UNCLEAR,
+                "resultado": result,
             }
         )
     return pd.DataFrame(rows)
+
+
+def _with_zones(result: str, zone: tuple[float, float], needed: float) -> str:
+    """The most careful reading of the two: they never make a channel look better."""
+    if result == EARNS and zone[0] <= needed:
+        return UNCLEAR
+    if result == UNCLEAR and zone[1] < needed:
+        return LOSES
+    return result
 
 
 def pooled(parts: Sequence[Array]) -> Array:

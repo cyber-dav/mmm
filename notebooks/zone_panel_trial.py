@@ -16,7 +16,8 @@ import numpy as np
 import pandas as pd
 from advice_trial import SAMPLER
 
-from mmm.evaluation.zone_panel import read_zones
+from mmm.config import ExperimentConfig
+from mmm.evaluation.zone_panel import ZoneReading, read_zones
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.synthetic.zones import generate_zones
 
@@ -53,6 +54,20 @@ def read(job: tuple[str, int, float, str]) -> list[dict[str, object]]:
     ]
 
 
+def as_experiment(reading: ZoneReading, usual: float) -> ExperimentConfig:
+    """What the zones say, as the engine admits it: a change around the usual spend."""
+    middle, _, high = reading.roas_marginal
+    error = (high - middle) / 1.645
+    step = float(np.clip(reading.movement, 0.1, 0.5)) * usual
+    return ExperimentConfig(
+        channel=reading.channel,
+        spend=usual - step,
+        spend_change=2 * step,
+        sales_change=max(middle, 0.1 * error) * 2 * step,
+        sales_error=error * 2 * step,
+    )
+
+
 def fit(job: tuple[str, str, int, str, bool]) -> None:
     """National calculation, with or without what the zones say."""
     output, scenario, seed, kind, zones = job
@@ -65,8 +80,11 @@ def fit(job: tuple[str, str, int, str, bool]) -> None:
     config = shop.shop.config
     if zones:
         found = read_zones(shop.weekly, config.channel_names)
-        evidence = [reading.experiment for reading in found if reading.experiment]
-        config = config.model_copy(update={"zone_evidence": evidence})
+        spend = shop.shop.table
+        evidence = [
+            as_experiment(r, float(spend[f"{r.channel}_gasto"].mean())) for r in found if r.usable
+        ]
+        config = config.model_copy(update={"experiments": evidence})
     model = PyMCMarketingMMM(config, sampler=SAMPLER).fit(shop.shop.table)
     rows = model.roas()
     rows["real"] = rows["canal"].map(dict(shop.roas))

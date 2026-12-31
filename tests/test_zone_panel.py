@@ -3,12 +3,11 @@
 import pandas as pd
 import pytest
 
-from mmm.config import ClientConfig
 from mmm.evaluation.zone_panel import read_zones
 from mmm.ingest.build import Dataset
 from mmm.ingest.join import ZONES
 from mmm.ingest.schema import DataError
-from mmm.pipeline import with_zone_evidence
+from mmm.pipeline import zone_panel
 from mmm.synthetic.zones import ZoneShop, generate_zones
 
 
@@ -28,15 +27,6 @@ def test_the_range_of_the_next_euro_contains_the_truth_as_often_as_it_says() -> 
     assert sum(inside) >= 65
 
 
-def test_what_the_zones_say_is_given_for_the_usual_spend(shop: ZoneShop) -> None:
-    reading = read_zones(shop.weekly, ["meta_ads"])[0]
-    given = reading.experiment
-    assert reading.usable and given is not None
-    middle = given.spend + given.spend_change / 2
-    assert middle == pytest.approx(shop.shop.table["meta_ads_gasto"].mean(), rel=0.03)
-    assert given.sales_change / given.spend_change == pytest.approx(reading.roas_marginal[0])
-
-
 def test_days_and_weeks_say_the_same(shop: ZoneShop) -> None:
     days = read_zones(shop.daily, ["meta_ads"])[0]
     weeks = read_zones(shop.weekly, ["meta_ads"])[0]
@@ -47,7 +37,6 @@ def test_equal_spend_everywhere_says_nothing() -> None:
     shop = generate_zones("base", 7, spend_differences=0.01)
     found = read_zones(shop.weekly, ["meta_ads"])[0]
     assert not found.usable
-    assert found.experiment is None
     assert "casi igual" in found.notes[0]
 
 
@@ -61,19 +50,12 @@ def test_missing_zones_or_spend_are_explained(shop: ZoneShop) -> None:
     assert [r.channel for r in read_zones(unknown, ["meta_ads", "tiktok"])] == ["tiktok"]
 
 
-def test_zones_are_used_only_if_someone_sets_their_spend(shop: ZoneShop) -> None:
-    data = Dataset(shop.shop.table, [], "x", {ZONES: shop.daily})
-    config: ClientConfig = shop.shop.config
-    assert with_zone_evidence(config, data) == (config, None)
-    by_hand = config.model_copy(update={"zones_by_hand": True})
-    given, saved = with_zone_evidence(by_hand, data)
-    assert saved is not None
-    used = [row["canal"] for row in saved["channels"] if row["usado"]]
-    assert [e.channel for e in given.zone_evidence] == used
-    assert "meta_ads" in used
-    assert ClientConfig.model_validate(given.model_dump()) == given
-
+def test_the_readings_are_saved_or_explained(shop: ZoneShop) -> None:
+    config = shop.shop.config
+    assert zone_panel(config, Dataset(shop.shop.table, [], "x")) is None
+    saved = zone_panel(config, Dataset(shop.shop.table, [], "x", {ZONES: shop.daily}))
+    assert saved is not None and saved["error"] is None
+    assert {row["canal"] for row in saved["channels"] if row["util"]} >= {"meta_ads"}
     short = Dataset(shop.shop.table, [], "x", {ZONES: pd.DataFrame(shop.daily.head(300))})
-    unchanged, problem = with_zone_evidence(by_hand, short)
-    assert unchanged == by_hand
+    problem = zone_panel(config, short)
     assert problem is not None and "zonas" in problem["error"]

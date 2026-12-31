@@ -98,7 +98,7 @@ class PyMCMarketingMMM(BaseMMM):
         )
         inputs, sales = self._inputs(table), table[SALES].reset_index(drop=True)
         self._engine.build_model(inputs, sales)
-        if self.config.experiments or self.config.zone_evidence:
+        if self.config.experiments:
             self._engine.add_lift_test_measurements(self._lift_tests())
         self._engine.fit(
             inputs,
@@ -340,15 +340,14 @@ class PyMCMarketingMMM(BaseMMM):
         return {**model, "gamma_control": Prior("Normal", mu=0, sigma=values, dims="control")}
 
     def _lift_tests(self) -> pd.DataFrame:
-        """Experiments, and what the zones say, with the column names of the engine."""
+        """Experiments with the column names of the engine."""
         names = {
             "spend": "x",
             "spend_change": "delta_x",
             "sales_change": "delta_y",
             "sales_error": "sigma",
         }
-        given = [*self.config.experiments, *self.config.zone_evidence]
-        rows = [experiment.model_dump() for experiment in given]
+        rows = [experiment.model_dump() for experiment in self.config.experiments]
         return pd.DataFrame(rows).rename(columns=names)
 
     def _sales_scale(self) -> float:

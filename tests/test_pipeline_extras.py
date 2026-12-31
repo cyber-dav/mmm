@@ -19,7 +19,6 @@ def test_a_run_saves_every_extra_reading(tmp_path: Path) -> None:
         update={
             "margin": 0.5,
             "demand_unsure": True,
-            "zones_by_hand": True,
             "dips": ["promocion"],
         }
     )
@@ -30,7 +29,7 @@ def test_a_run_saves_every_extra_reading(tmp_path: Path) -> None:
         config.channel_names
     )
     assert run.read_json("zones.json")["channels"]
-    assert run.config().zone_evidence
+    assert "meta_ads" in run.zone_ranges()
     promotions = run.read_table("promotions.csv")
     assert promotions is not None and promotions["promocion"].tolist() == ["promocion"]
 

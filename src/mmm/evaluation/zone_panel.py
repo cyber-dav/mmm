@@ -3,13 +3,14 @@
 Every week, the zones where a channel spent more than usual are compared with those where it
 spent less. What happens in the whole country at once, such as a campaign or a demand that
 nobody wrote down, affects all of them and cancels out, which is what misleads the national
-calculation most. The result is given to it as if it were one more experiment.
+calculation most.
 
-It only works if spend moves differently from one zone to another, and for reasons other than
-the sales of that zone. Where the platform decides, it follows the people who are about to buy,
-and the figure comes out too high: in synthetic shops the range then missed the truth in one of
-every three channels, and nothing in the data gives it away. So it is used only if a person says
-that the spend of each zone is set by hand.
+It is used only to be more careful with the next euro, never to raise a channel. Where the
+platform decides the spend of each zone, it follows the people who are about to buy and the
+figure comes out too high. That does not spoil "it loses money", which was right in 804 of 811
+cases on synthetic shops, but it does spoil "it earns money". Giving these figures to the
+national calculation was tried too: the range of the ROAS hardly changed.
+See docs/research/total_budget_and_zones.md.
 """
 
 from dataclasses import dataclass, field
@@ -19,7 +20,6 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy.stats import t as student  # type: ignore[import-untyped]
 
-from mmm.config import ExperimentConfig
 from mmm.features.transforms import Array
 from mmm.ingest.schema import DATE, NO_ZONE, SALES, SPEND, ZONE, DataError, media_column
 from mmm.models.base import LEVEL
@@ -42,8 +42,7 @@ class ZoneReading:
         channel: Name in the configuration.
         roas_marginal: Sales of an extra euro, for spend near the usual one: mean, low, high.
         movement: How much spend moves between zones, as a share of the usual one.
-        usable: Whether it can be given to the national calculation.
-        experiment: The same, as the national calculation needs it.
+        usable: Whether it says something about the next euro.
         notes: Why it cannot be used.
     """
 
@@ -51,7 +50,6 @@ class ZoneReading:
     roas_marginal: tuple[float, float, float]
     movement: float
     usable: bool
-    experiment: ExperimentConfig | None
     notes: list[str] = field(default_factory=list)
 
 
@@ -101,18 +99,6 @@ def read_zones(zones: pd.DataFrame, channels: list[str], level: float = LEVEL) -
             )
         if not notes and error[j] > MAX_ERROR:
             notes.append("La comparación entre zonas es demasiado imprecisa para aportar algo")
-        experiment = None
-        if not notes:
-            step = float(np.clip(movement, 0.1, 0.5)) * usual
-            # The engine only admits sales that move with spend.
-            change = max(float(effect[j]), 0.1 * float(error[j])) * 2 * step
-            experiment = ExperimentConfig(
-                channel=name,
-                spend=usual - step,
-                spend_change=2 * step,
-                sales_change=change,
-                sales_error=float(error[j]) * tail / 1.645 * 2 * step,
-            )
         found.append(
             ZoneReading(
                 channel=name,
@@ -122,8 +108,7 @@ def read_zones(zones: pd.DataFrame, channels: list[str], level: float = LEVEL) -
                     float(effect[j] + tail * error[j]),
                 ),
                 movement=movement,
-                usable=experiment is not None,
-                experiment=experiment,
+                usable=not notes,
                 notes=notes,
             )
         )
