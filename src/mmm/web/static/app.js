@@ -1,16 +1,13 @@
-// Pages of the application. Text always goes in as text, never as HTML.
-const view = document.getElementById("view");
-const crumb = document.getElementById("crumb");
-const toast = document.getElementById("toast");
+// Pages to load the data and calculate, and the way from one page to another.
+import { view, crumb, toast, CHANNELS, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
+import { SCREENS } from "./screens.js";
+
 const COUNTRIES = { ES: "España", CO: "Colombia", MX: "México", AR: "Argentina", CL: "Chile", PE: "Perú",
   EC: "Ecuador", US: "Estados Unidos", PT: "Portugal", FR: "Francia", IT: "Italia", DE: "Alemania",
   GB: "Reino Unido" };
-const CURRENCIES = ["EUR", "USD", "COP", "MXN", "GBP", "ARS", "CLP", "PEN"];
 const KINDS = { no: "No usar", fecha: "Fecha", ventas: "Ventas", gasto: "Gasto de un canal",
   promocion: "Descuento o promoción", organico: "Visitas orgánicas", busquedas: "Búsquedas de la marca", stock: "Falta de stock", control: "Otro dato que influye",
   medicion: "Impresiones o clics" };
-const CHANNELS = { meta_ads: "Meta", google_ads: "Google", youtube: "YouTube", demand_gen: "Demand Gen", tiktok: "TikTok",
-  pinterest: "Pinterest", amazon_dsp: "Amazon DSP", microsoft_ads: "Microsoft Ads", linkedin: "LinkedIn", influencers: "Influencers" };
 const PLATFORMS = { meta_ads: "Meta Ads", google_ads: "Google Ads" };
 const HELP = {
   sales: ["En Shopify, entra en Analytics > Informes y pulsa Nueva exploración.",
@@ -41,71 +38,7 @@ const QUESTIONS = {
 const DATE_FORMATS = { "%d/%m/%Y": "Día/mes/año", "%m/%d/%Y": "Mes/día/año", "%d-%m-%Y": "Día-mes-año" };
 let timer = 0;
 let saving = Promise.resolve();
-
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
-    else if (key in el && key !== "list") el[key] = value;
-    else if (value !== undefined && value !== null && value !== false) el.setAttribute(key, value);
-  }
-  el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
-  return el;
-}
-
-async function api(method, path, body) {
-  const options = { method, headers: { "X-MMM": "1" } };
-  if (body instanceof FormData) options.body = body;
-  else if (body !== undefined) options.body = JSON.stringify(body);
-  let answer;
-  try { answer = await fetch(path, options); } catch {
-    throw new Error("La aplicación no responde. Comprueba que su ventana sigue abierta.");
-  }
-  const data = await answer.json();
-  if (!answer.ok) throw new Error(data.error);
-  return data;
-}
-
-function complain(error) {
-  toast.textContent = error.message;
-  toast.hidden = false;
-  clearTimeout(complain.timer);
-  complain.timer = setTimeout(() => { toast.hidden = true; }, 8000);
-}
-
-const busy = (action) => async (event) => {
-  const button = event.currentTarget;
-  if (button.disabled !== undefined) button.disabled = true;
-  try { await action(event); } catch (error) { complain(error); }
-  if (button.disabled !== undefined) button.disabled = false;
-};
-const go = (...parts) => { location.hash = "#/" + parts.map(encodeURIComponent).join("/"); };
-const base = (state) => `/api/clients/${state.form.client}`;
-const select = (options, value, change, label) => h("select", { onchange: (e) => change(e.target.value), "aria-label": label },
-  Object.entries(options).map(([key, text]) => h("option", { value: key, selected: key === value }, text)));
-const codes = (value) => Object.fromEntries([...new Set([...CURRENCIES, value])].map((c) => [c, c]));
-const field = (label, control) => h("label", {}, label, control);
-const key = (slot) => h("span", { className: `key s${slot}` });
-const amount = (value) => value === "" ? null : Number(value);
-function icon(name) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `/static/icons.svg#${name}`);
-  svg.append(use);
-  return svg;
-}
-const ICONS = { good: "check", warn: "triangle-alert", bad: "circle-alert" };
-const notice = (kind, title, ...rest) => h("div", { className: `notice ${kind}`, role: "status" },
-  icon(ICONS[kind] ?? "info"), h("strong", {}, title), ...rest.filter(Boolean));
-const card = (...children) => h("section", { className: "card stack" }, children.flat(Infinity));
 const help = (key, title = "Cómo sacarlo", more = null) => h("details", {}, h("summary", {}, title), h("ol", { className: "help" }, HELP[key].map((step) => h("li", {}, step))), more);
-const label = (name) => CHANNELS[name] ?? (name.charAt(0).toUpperCase() + name.slice(1)).replaceAll("_", " ");
-const plain = (text) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-const identifier = (text) => Object.keys(CHANNELS).find((key) => CHANNELS[key].toLowerCase() === text.trim().toLowerCase()) ?? plain(text);
-const list = (items) => h("ul", {}, items.map((item) => h("li", {}, item)));
-const when = (text) => new Date(text).toLocaleString("es", { dateStyle: "long", timeStyle: "short" });
 
 // Clients
 
@@ -138,7 +71,7 @@ async function home() {
   if (!clients.length) return view.replaceChildren(hero(demo));
   view.replaceChildren(h("section", { className: "band" }, h("h1", {}, "Clientes"), demo),
     h("ul", { className: "clients" }, clients.map((c) => h("li", {},
-      h("a", { href: `#/cliente/${c.client}/${c.runs.length ? "resultados" : "datos"}` },
+      h("a", { href: `#/cliente/${c.client}/${c.runs.length ? "resumen" : "datos"}` },
         h("strong", {}, c.name), h("span", { className: "soft state" }, clientState(c)), icon("arrow-right"))))));
 }
 
@@ -194,16 +127,20 @@ function channelPicker(chosen, changed) {
 async function client(id, tab, extra) {
   const state = await api("GET", `/api/clients/${encodeURIComponent(id)}`);
   crumb.textContent = state.form.name;
-  const tabs = { datos: ["file-text", "Datos"], calculo: ["play", "Cálculo"], resultados: ["chart-line", "Resultados"], presupuesto: ["sliders-horizontal", "Presupuesto"] };
+  if (tab === "resultados") tab = "resumen"; // address of earlier versions
+  const groups = { Preparar: { datos: ["file-text", "Datos"], calculo: ["play", "Cálculo"] },
+    Decidir: { resumen: ["lightbulb", "Resumen"], presupuesto: ["sliders-horizontal", "Presupuesto"], pruebas: ["flask", "Pruebas"], seguimiento: ["flag", "Seguimiento"] },
+    Entender: { ventas: ["layers", "Ventas"], canales: ["chart-line", "Canales"], informe: ["download", "Informe"] } };
   const finished = { datos: state.checked, calculo: state.runs.length > 0 };
-  const closed = { resultados: !state.runs.length, presupuesto: !state.runs.length };
-  const body = h("div", { className: "sections" });
-  view.replaceChildren(h("h1", {}, state.form.name),
-    h("nav", { className: "tabs" }, Object.entries(tabs).map(([key, [name, text]]) => h("a", {
-      href: closed[key] ? undefined : `#/cliente/${id}/${key}`, "aria-current": key === tab ? "page" : null,
-      "aria-disabled": closed[key] ? "true" : null }, icon(finished[key] ? "check" : name), text))), h("div", { className: "wash" }), body);
-  const pages = { datos: dataPage, calculo: jobPage, resultados: reportPage, presupuesto: budgetPage };
-  await (pages[closed[tab] ? "calculo" : tab] ?? dataPage)(state, body, extra);
+  const closed = tab in SCREENS && !state.runs.length;
+  const body = h("div", { className: "sections" }, h("p", { className: "soft" }, "Abriendo…"));
+  view.replaceChildren(h("div", { className: "client" }, h("nav", { className: "tabs", "aria-label": "Apartados del cliente" }, Object.entries(groups).map(([title, tabs]) => [h("h2", {}, title), Object.entries(tabs).map(([key, [name, text]]) => {
+    const off = key in SCREENS && !state.runs.length;
+    return h("a", { href: off ? undefined : `#/cliente/${id}/${key}`, "aria-current": key === tab ? "page" : null, "aria-disabled": off ? "true" : null }, icon(finished[key] ? "check" : name), text);
+  })])), h("div", { className: "inside" }, h("h1", {}, state.form.name), body)));
+  view.querySelector(".tabs [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  const pages = { datos: dataPage, calculo: jobPage, ...SCREENS };
+  await (pages[closed ? "calculo" : tab] ?? dataPage)(state, body, extra);
 }
 
 // Data
@@ -565,7 +502,7 @@ async function jobPage(state, body) {
       try {
         const fresh = await api("GET", base(state));
         if (location.hash !== here) return;
-        if (fresh.job.state === "done") return go("cliente", state.form.client, "resultados");
+        if (fresh.job.state === "done") return go("cliente", state.form.client, "resumen");
         if (fresh.job.state !== "running") return jobPage(fresh, body);
         paint(fresh.job);
       } catch (error) { complain(error); }
@@ -591,89 +528,6 @@ async function jobPage(state, body) {
       h("button", { disabled: !state.checked, onclick: start(true) }, "Prueba rápida")),
     h("p", { className: "soft small" }, "El cálculo completo suele tardar entre 10 y 30 minutos. La prueba rápida tarda uno o dos, pero su resultado no sirve para decidir. Si hay búsquedas de la marca, se añade un segundo cálculo para Google y tarda algo más.")),
   ].filter(Boolean));
-}
-
-// Results
-
-function runPicker(state, run, tab) {
-  if (state.runs.length < 2) return h("span", { className: "soft" }, `Análisis del ${when(run.created)}${run.draft ? ", prueba rápida" : ""}`);
-  const options = Object.fromEntries(state.runs.map((r) => [r.id, when(r.created) + (r.draft ? " (prueba rápida)" : "")]));
-  return field("Análisis", select(options, run.id, (id) => go("cliente", state.form.client, tab, id)));
-}
-const chosen = (state, id) => state.runs.find((r) => r.id === id) ?? state.runs.find((r) => !r.draft) ?? state.runs[0];
-
-async function reportPage(state, body, id) {
-  const run = chosen(state, id);
-  const url = `${base(state)}/runs/${run.id}/report`;
-  const frame = h("iframe", { src: url, title: "Informe", onload: () => {
-    if (!frame.contentDocument) return; // the online demo, which measures it another way
-    const fit = () => { frame.style.height = `${frame.contentDocument.documentElement.offsetHeight + 4}px`; };
-    fit();
-    new ResizeObserver(fit).observe(frame.contentDocument.body);
-  } });
-  body.replaceChildren(h("div", { className: "row spread" }, runPicker(state, run, "resultados"),
-    h("a", { className: "button", href: `${url}?download=1` }, icon("download"), "Descargar informe")), frame);
-}
-
-function bars(data, label) {
-  const top = Math.max(...data.channels.flatMap((c) => c.amounts), 1);
-  return h("div", { className: "plan", role: "img", "aria-label": `Gasto habitual y ${label.toLowerCase()} de cada canal; las cifras están en la tabla` },
-    h("p", { className: "soft small" }, `Barra gris: gasto habitual. Barra de color: ${label.toLowerCase()}.`),
-    data.channels.map((c) => h("div", { className: `s${c.slot}` }, c.name, h("span", {},
-      h("i", { className: "was", style: `--size:${c.amounts[0] / top}` }, c.before), h("i", { style: `--size:${c.amounts[1] / top}` }, c.after)))));
-}
-
-function showPlan(target, data, unit, own) {
-  if (data.verdict === "bloqueado") {
-    target.replaceChildren(notice("bad", "Este análisis no permite recomendar un reparto", list(data.reasons)));
-    return;
-  }
-  const good = data.verdict === "recomendado";
-  const worse = data.verdict === "desaconsejado";
-  const title = worse ? `Vendería menos: el cambio sería de ${data.low} a ${data.high} por ${unit}` : good ? `Vendería más: entre ${data.low} y ${data.high} por ${unit}, según el modelo` : "No concluyente: no está claro que venda más";
-  target.replaceChildren(notice(good ? "good" : worse ? "bad" : "warn", title,
-    worse ? null : h("p", {}, good ? `Probabilidad de vender más: ${data.probability}. Pruébalo poco a poco y mira si las ventas responden.` : `El cambio estaría entre ${data.low} y ${data.high} por ${unit}.`),
-    data.reasons.length ? list(data.reasons) : null),
-  bars(data, own ? "Tu plan" : "Propuesto"),
-  h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Canal"),
-    ["Gasto habitual", own ? "Tu plan" : "Reparto propuesto", "Cambio en ventas"].map((t) => h("th", { className: "n" }, t)))),
-  h("tbody", {}, data.channels.map((c) => h("tr", {}, h("td", {}, key(c.slot), c.name), h("td", { className: "n" }, c.before),
-    h("td", { className: "n" }, c.after), h("td", { className: "n" }, `${c.low} a ${c.high}`)))))),
-  own ? "" : h("p", { className: "soft small" }, "Este reparto ya aparece en el informe. Busca más ventas, no más beneficio."));
-}
-
-async function budgetPage(state, body, id) {
-  const run = chosen(state, id);
-  const path = `${base(state)}/runs/${run.id}`;
-  body.replaceChildren(h("p", {}, "Abriendo el análisis…"));
-  const data = await api("GET", `${path}/budget`);
-  const head = h("div", {}, runPicker(state, run, "presupuesto"));
-  if (data.blockers.length) {
-    body.replaceChildren(head, notice("bad", "Este análisis no permite recomendar un reparto", list(data.blockers)));
-    return;
-  }
-  const { currency, unit } = data;
-  const number = (value, change, label) => h("input", { type: "number", min: 0, step: "any", value, "aria-label": label, oninput: (e) => change(amount(e.target.value)) });
-  const limits = Object.fromEntries(data.channels.map((c) => [c.channel, [null, null]]));
-  const plan = Object.fromEntries(data.channels.map((c) => [c.channel, c.usual]));
-  let budget = data.channels.reduce((sum, c) => sum + c.usual, 0);
-  const found = h("div", { className: "stack" });
-  const tried = h("div", { className: "stack" });
-  const table = (titles, cells) => h("div", { className: "scroll" }, h("table", {},
-    h("thead", {}, h("tr", {}, titles.map((t, i) => h("th", { className: i ? "n" : "" }, t)))),
-    h("tbody", {}, data.channels.map((c) => h("tr", {}, h("td", {}, c.name), cells(c).map((cell) => h("td", { className: "n" }, cell)))))));
-  const format = (value) => `${value.toLocaleString("es", { useGrouping: "always" })} ${currency}`;
-  body.replaceChildren(head, card(h("h2", {}, "Buscar el mejor reparto"),
-    h("p", { className: "soft" }, `Reparte un presupuesto por ${unit} para vender más. Si no pones límites, cada canal se mueve como mucho la mitad arriba o abajo.`),
-    h("div", { className: "fields" }, field(`Presupuesto por ${unit}, en ${currency}`, number(budget, (v) => { budget = v; }))),
-    h("details", {}, h("summary", {}, "Poner límites a un canal"), table(["Canal", "Gasto habitual", "Mínimo", "Máximo"], (c) => [format(c.usual),
-      number("", (v) => { limits[c.channel][0] = v; }, `Mínimo de ${c.name}`), number("", (v) => { limits[c.channel][1] = v; }, `Máximo de ${c.name}`)])),
-    h("div", {}, h("button", { className: "main", onclick: busy(async () => showPlan(found, await api("POST", `${path}/budget`, { budget, limits }), unit, false)) }, "Buscar reparto")), found),
-    card(h("h2", {}, "Probar tu propio plan"),
-    h("p", { className: "soft" }, `Cambia el gasto por ${unit} de cada canal y mira qué pasaría. No se guarda en el informe.`),
-    table(["Canal", "Gasto habitual", "Mayor gasto visto", "Tu plan"], (c) => [format(c.usual), format(c.highest),
-      number(c.usual, (v) => { plan[c.channel] = v; }, `Gasto en ${c.name}`)]),
-    h("div", {}, h("button", { onclick: busy(async () => showPlan(tried, await api("POST", `${path}/what-if`, { plan }), unit, true)) }, "Ver qué pasaría")), tried));
 }
 
 // Navigation and tooltips
