@@ -62,6 +62,7 @@ def generate_zones(
     zone_noise: float = 0.05,
     response_differences: float = 0.2,
     changes: Sequence[SpendChange] = (),
+    follows_zone: float = 0.0,
 ) -> ZoneShop:
     """Split a synthetic shop by zone.
 
@@ -74,6 +75,7 @@ def generate_zones(
         zone_noise: Ups and downs of each zone that no data explain, apart from chance.
         response_differences: How differently each zone responds to the same advertising.
         changes: Tests made on the spend.
+        follows_zone: How closely the spend of a zone follows its own demand, from 0 to 1.
     """
     shop = generate(scenario, seed)
     rng = np.random.default_rng([seed, 11])
@@ -82,12 +84,15 @@ def generate_zones(
     weeks, count = len(shop.table), len(shares)
     media = [c.name for c in shop.channels]
     base = shop.contributions.drop(columns=[DATE, *media]).sum(axis=1).to_numpy(dtype=float)
-    expected = shares[:, None] * base * np.exp(_drift(rng, count, weeks, zone_noise))
+    local = _drift(rng, count, weeks, zone_noise)
+    expected = shares[:, None] * base * np.exp(local)
+    pull = follows_zone * spend_differences / max(zone_noise, 1e-9) * local
     weekly: dict[str, Array] = {}
     sold, roas, marginal = {}, {}, {}
     for channel in shop.channels:
         national = shop.table[media_column(channel.name, SPEND)].to_numpy(dtype=float)
-        own = np.exp(_drift(rng, count, weeks, spend_differences))
+        free = np.sqrt(1 - follows_zone**2) * _drift(rng, count, weeks, spend_differences)
+        own = np.exp(free + pull)
         own *= np.exp(rng.normal(0, spend_differences, (count, 1)))
         split = shares[:, None] * own
         spend = national * split / split.sum(axis=0)

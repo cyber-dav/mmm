@@ -39,6 +39,10 @@ class BaseMMM(ABC):
         """Worst ``rhat`` and ``ess`` of the parameters, and number of ``divergences``."""
 
     @abstractmethod
+    def control_draws(self) -> dict[str, Array]:
+        """Draws of the sales per period at the highest value of each non-media variable."""
+
+    @abstractmethod
     def control_effects(self, level: float = LEVEL) -> pd.DataFrame:
         """Sales per period at the highest value of each non-media variable."""
 

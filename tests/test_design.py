@@ -1,7 +1,9 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from mmm.features.design import SHARED, TREND, Design
+from mmm.ingest.schema import DataError
 from mmm.synthetic import generate
 
 
@@ -68,3 +70,42 @@ def test_two_channels_are_too_few_for_shared_demand() -> None:
         update={"shared_demand": True, "channels": shop.config.channels[:2]}
     )
     assert SHARED not in Design.from_table(shop.table, config).columns
+
+
+def test_the_weeks_around_a_promotion_are_measured_apart() -> None:
+    shop = generate("base")
+    config = shop.config.model_copy(update={"dips": ["promocion"]})
+    table = shop.table.iloc[:60].assign(promocion=0.0)
+    table.loc[[20, 58], "promocion"] = 0.2
+    design = Design.from_table(table, config)
+    out = design.transform(table)
+    assert out["promocion_antes"].to_numpy().nonzero()[0].tolist() == [19, 57]
+    assert out["promocion_despues"].to_numpy().nonzero()[0].tolist() == [21, 22, 59]
+    # Each side adds up to one promotion, so the three effects can be added.
+    assert out["promocion_antes"].iloc[:30].sum() == 1
+    assert out["promocion_despues"].iloc[:30].sum() == 1
+    # What follows the training period remembers its last promotion.
+    future = design.transform(shop.table.iloc[60:70].assign(promocion=0.0))
+    assert future["promocion_despues"].tolist() == [0.5] + [0.0] * 9
+    assert Design.from_dict(design.to_dict()) == design
+
+
+def test_the_weeks_around_a_promotion_in_daily_data() -> None:
+    shop = generate("base")
+    config = shop.config.model_copy(update={"dips": ["promocion"], "frequency": "daily"})
+    table = shop.table.assign(
+        fecha=pd.date_range("2024-01-01", periods=len(shop.table)), promocion=0.0
+    )
+    table.loc[50:56, "promocion"] = 0.3
+    out = Design.from_table(table, config).transform(table)
+    assert out["promocion_antes"].iloc[:50].idxmax() == 49
+    assert out["promocion_antes"].sum() == pytest.approx(7)
+    assert out["promocion_despues"].sum() == pytest.approx(7)
+    assert out["promocion_despues"].iloc[57] == pytest.approx(0.5)
+
+
+def test_an_unknown_promotion_is_explained() -> None:
+    shop = generate("base")
+    config = shop.config.model_copy(update={"dips": ["rebajas"]})
+    with pytest.raises(DataError, match="rebajas"):
+        Design.from_table(shop.table, config)

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from mmm.config import ClientConfig
 from mmm.evaluation.backtest import backtest, backtest_check
@@ -12,15 +13,34 @@ from mmm.evaluation.checks import (
     sampling_checks,
     weak_channels,
 )
+from mmm.evaluation.customers import (
+    customers_config,
+    customers_reading,
+    customers_table,
+    enough_history,
+)
 from mmm.evaluation.google import google_config, google_reading
+from mmm.evaluation.promotions import promotion_effects
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
+from mmm.evaluation.zone_panel import read_zones
 from mmm.features.design import MIN_SHARED_CHANNELS
 from mmm.ingest.build import Dataset
+from mmm.ingest.join import ZONES
+from mmm.ingest.schema import DataError
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
 from mmm.optimization.budget import Comparison, Limits, optimize, unproven
 from mmm.optimization.total import TotalBudget, total_budget
 from mmm.reporting.report import build_report
-from mmm.runs import BACKTEST, FIT, GOOGLE, OTHER_WAY, SENSITIVITY, Run
+from mmm.runs import (
+    BACKTEST,
+    CUSTOMERS,
+    FIT,
+    GOOGLE,
+    OTHER_WAY,
+    SENSITIVITY,
+    ZONE_PANEL,
+    Run,
+)
 
 # Enough to try the tool; its results are marked as not valid.
 QUICK = SamplerSettings(chains=2, cores=2, draws=100, tune=200, target_accept=0.8)
@@ -34,6 +54,7 @@ def _silent(_: str) -> None:
 def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool) -> Run:
     """Fit the model, save it as a new run and check the calculation."""
     sampler = QUICK if quick else None
+    config, zones = with_zone_evidence(config, dataset)
     model = PyMCMarketingMMM(config, sampler=sampler).fit(dataset.table)
     run = Run.create(runs_dir, config, dataset, model, draft=quick)
     checks = [
@@ -45,6 +66,16 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     model.contributions().to_csv(run.folder / "contributions.csv", index=False)
     model.roas().to_csv(run.folder / "roas.csv", index=False)
     model.response_curves().to_csv(run.folder / "response_curves.csv", index=False)
+    if zones is not None:
+        run.write_json(ZONE_PANEL, zones)
+    if enough_history(dataset.table, config):
+        second = PyMCMarketingMMM(customers_config(config), sampler=sampler)
+        second.fit(customers_table(dataset.table))
+        reading = customers_reading(second, model, dataset.table, config)
+        run.write_json(CUSTOMERS, reading)
+    if config.dips:
+        effects = promotion_effects(model)
+        effects.to_csv(run.folder / "promotions.csv", index=False)
     if needs_other_way(config):
         other = config.model_copy(update={"shared_demand": True})
         PyMCMarketingMMM(other, sampler=sampler).fit(dataset.table).save(run.folder / OTHER_WAY)
@@ -52,6 +83,40 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
         second = PyMCMarketingMMM(google_config(config), sampler=sampler).fit(dataset.table)
         run.write_json(GOOGLE, google_reading(second, config))
     return run
+
+
+def with_zone_evidence(
+    config: ClientConfig, dataset: Dataset
+) -> tuple[ClientConfig, dict[str, Any] | None]:
+    """Add what the zones say to the configuration, if someone sets their spend by hand.
+
+    Returns:
+        The configuration to fit, and the readings to save: ``channels`` with one entry per
+        channel, or ``error`` with the reason why the zones could not be compared.
+    """
+    zones = dataset.extras.get(ZONES)
+    if not config.zones_by_hand or zones is None:
+        return config, None
+    try:
+        found = read_zones(zones, config.channel_names)
+    except DataError as error:
+        return config, {"channels": [], "error": str(error)}
+    # An experiment on the channel already measured the same, and better.
+    tested = {experiment.channel for experiment in config.experiments}
+    evidence = [r.experiment for r in found if r.experiment and r.channel not in tested]
+    rows = [
+        {
+            "canal": r.channel,
+            "roas_marginal": r.roas_marginal[0],
+            "roas_marginal_minimo": r.roas_marginal[1],
+            "roas_marginal_maximo": r.roas_marginal[2],
+            "movimiento": r.movement,
+            "usado": r.usable and r.channel not in tested,
+            "motivos": r.notes,
+        }
+        for r in found
+    ]
+    return config.model_copy(update={"zone_evidence": evidence}), {"channels": rows}
 
 
 def needs_other_way(config: ClientConfig) -> bool:
