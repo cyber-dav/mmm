@@ -170,7 +170,8 @@ def _advice(config: ClientConfig, given: Advice) -> str:
         out += (
             "<p><strong>Tómalo como una prueba, no como una certeza.</strong> En nuestros ensayos "
             "con las tiendas inventadas más realistas, lo que de verdad traía "
-            f"un {_coin(config)} más quedó fuera del rango calculado en unos 4 de cada 10 casos.</p>"
+            f"un {_coin(config)} más quedó fuera del rango calculado en unos 4 "
+            "de cada 10 casos.</p>"
         )
     order = ["subir", "bajar", "probar", "mantener"]
     for c in sorted(given.channels, key=lambda c: order.index(c.action)):
