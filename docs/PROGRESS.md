@@ -441,8 +441,8 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - `notebooks/tracking_trial.py`: 12 tiendas inventadas y dos fechas cada una, 24 casos sin cambios de plan. En 23 las ventas entran en el rango total (el rango promete 90 %) y en 1 avisa sin motivo. No mide cuántas veces detectaría un plan que de verdad funciona mal.
 - Las conexiones y los archivos nuevos siguen sin probarse con cuentas y archivos reales.
 
-**Sin activar:** el efecto de las promociones antes y después. Sigue en prueba con tiendas inventadas; la primera versión exageraba cuánto quitan.
+**Sin activar:** el efecto de las promociones antes y después. No sale fiable: en 18 tiendas inventadas nuevas, lo ve en 4 de 9 que no tienen ese bache; en las que sí, el efecto neto se desvía un 57 % de media. La opción `dips` queda apagada, solo para investigar.
 
 **Zonas:** dentro del cálculo general no estrechaban el rango del ROAS, así que quedan fuera. Se usan aparte para los consejos: en 18 combinaciones de tienda y reparto, los «gana dinero» falsos bajan de 7 a 2 y los «pierde dinero», todos correctos, suben de 147 a 163. A cambio, los 9 «gana» correctos pasan a «dudoso».
 
-**Pruebas:** 365 de 365 pasan (354 rápidas y 11 lentas). `ruff` y `mypy` sin errores. Las rápidas pasan también en Windows. La carpeta nueva abre los clientes y análisis de dos versiones anteriores sin tocar sus datos.
+**Pruebas:** 368 de 368 pasan (357 rápidas y 11 lentas). `ruff` y `mypy` sin errores. Las rápidas pasan también en Windows. La carpeta nueva abre los clientes y análisis de dos versiones anteriores sin tocar sus datos.
