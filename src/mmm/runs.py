@@ -13,11 +13,14 @@ import pandas as pd
 from mmm.config import ClientConfig, load_config, save_config
 from mmm.evaluation.checks import Check
 from mmm.ingest.build import Dataset, load_dataset
+from mmm.models.base import BaseMMM
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 
 PACKAGE = "mmm-tool"
 FIT, BACKTEST, SENSITIVITY = "fit", "backtest", "sensitivity"
 GOOGLE = "google.json"
+# Second calculation of the same shop, with the ups and downs that channels share as demand.
+OTHER_WAY = "model_demand"
 
 
 MISSING = {
@@ -123,6 +126,14 @@ class Run:
     def model(self) -> PyMCMarketingMMM:
         """Fitted model."""
         return PyMCMarketingMMM.load(self.folder / "model")
+
+    def ways(self) -> list[BaseMMM]:
+        """All the calculations of this shop: the main one and, if there is a doubt, another."""
+        other = self.folder / OTHER_WAY
+        found: list[BaseMMM] = [self.model()]
+        if (other / "model.json").is_file():
+            found.append(PyMCMarketingMMM.load(other))
+        return found
 
     def save_checks(self, stage: str, checks: list[Check]) -> None:
         """Write the checks of a stage, replacing earlier ones of the same stage."""

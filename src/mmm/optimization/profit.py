@@ -1,7 +1,11 @@
 """Whether the next euro of each channel earns or loses money, given the client's margin."""
 
+from collections.abc import Sequence
+
+import numpy as np
 import pandas as pd
 
+from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM, interval
 
 CONFIDENT = 0.9
@@ -19,8 +23,13 @@ def break_even(margin: float) -> float:
     return 1 / margin
 
 
-def next_euro(model: BaseMMM, margin: float) -> pd.DataFrame:
+def next_euro(model: BaseMMM | Sequence[BaseMMM], margin: float) -> pd.DataFrame:
     """Compare what the next euro sells in each channel with what it must sell.
+
+    Args:
+        model: Fitted model, or several ways of calculating the same shop. With several, the
+            range covers them all and nothing is clear unless every one of them says it.
+        margin: Share of each sale left before advertising.
 
     Returns:
         One row per channel with the marginal ROAS and its range, the lowest one that pays,
@@ -28,11 +37,12 @@ def next_euro(model: BaseMMM, margin: float) -> pd.DataFrame:
         A wide range can still give a clear answer if all of it is on the same side.
     """
     needed = break_even(margin)
-    _, marginal = model.roas_draws()
+    models = [model] if not isinstance(model, Sequence) else list(model)
+    ways = [way.roas_draws()[1] for way in models]
     rows = []
-    for name, draws in zip(model.training_spend().columns, marginal.T, strict=True):
-        mean, low, high = interval(draws)
-        probability = float((draws > needed).mean())
+    for j, name in enumerate(models[0].training_spend().columns):
+        mean, low, high = interval(pooled([way[:, j] for way in ways]))
+        chances = [float((way[:, j] > needed).mean()) for way in ways]
         rows.append(
             {
                 "canal": name,
@@ -40,12 +50,18 @@ def next_euro(model: BaseMMM, margin: float) -> pd.DataFrame:
                 "roas_marginal_minimo": low,
                 "roas_marginal_maximo": high,
                 "minimo_rentable": needed,
-                "probabilidad": probability,
+                "probabilidad": float(np.mean(chances)),
                 "resultado": EARNS
-                if probability >= CONFIDENT
+                if min(chances) >= CONFIDENT
                 else LOSES
-                if probability <= 1 - CONFIDENT
+                if max(chances) <= 1 - CONFIDENT
                 else UNCLEAR,
             }
         )
     return pd.DataFrame(rows)
+
+
+def pooled(parts: Sequence[Array]) -> Array:
+    """Draws of several calculations together, each with the same weight."""
+    count = min(len(part) for part in parts)
+    return np.concatenate([part[:count] for part in parts])
