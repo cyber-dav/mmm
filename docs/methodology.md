@@ -103,6 +103,10 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - Sin límites indicados, cada canal puede moverse entre el 50 % y el 150 % de lo habitual, y nunca por encima del mayor gasto visto. Es criterio propio.
 - **Veredicto:** «recomendado» solo si todo el rango del 90 % de la mejora está por encima de cero; «no concluyente» si incluye el cero; «bloqueado» si hay un motivo previo, como poco histórico.
 
+- Google de marca no puede subir de lo habitual sin un experimento de ese canal.
+- **Margen:** con `margin`, el siguiente euro compensa si vende más de 1/margen. Se dice «gana» o «pierde» solo con un 90 % de probabilidad.
+- **Experimento recomendado:** se simula cada prueba con cada resultado posible y se elige la que más estrecha el rango del siguiente euro, multiplicado por el gasto del canal. Supone un error de medida del 20 % de lo que vende el canal.
+
 ### Del cálculo al informe
 
 - Cada análisis guarda la configuración, los datos, su huella (SHA-256), la versión del código y el modelo calculado. El resto de comandos trabaja sobre esa copia: cambiar después los datos o la configuración no altera un análisis hecho.

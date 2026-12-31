@@ -143,7 +143,7 @@ ACTIONS = {
 }
 CERTAINTY = {
     "clara": "Seguridad alta: lo respalda un experimento",
-    "probable": "Seguridad media: los datos apuntan ahí, pero falta comprobarlo con un experimento",
+    "probable": "Seguridad limitada: los datos apuntan ahí, pero puede fallar sin un experimento",
     "dudosa": "Seguridad baja: los datos no bastan para decidir",
     None: "No hay un cambio que compense",
 }
@@ -181,6 +181,13 @@ def _advice(config: ClientConfig, given: Advice) -> str:
             "<p><strong>Mantén el reparto actual.</strong> Con estos datos no hay un cambio que "
             "venda más con suficiente seguridad.</p>"
         )
+    if any(c.action in moves and c.certainty != "clara" for c in given.channels):
+        out += (
+            "<p><strong>Tómalo como una prueba, no como una certeza.</strong> En nuestros ensayos "
+            "con las tiendas inventadas más realistas, lo que de verdad traía "
+            f"un {_coin(config)} más quedó fuera del rango calculado en unos 4 "
+            "de cada 10 casos.</p>"
+        )
     order = ["subir", "bajar", "probar", "mantener"]
     for c in sorted(given.channels, key=lambda c: order.index(c.action)):
         usual, step, target = (money(x, config.currency) for x in (c.usual, c.step, c.target))
@@ -193,7 +200,8 @@ def _advice(config: ClientConfig, given: Advice) -> str:
         out += (
             f'<div class="advice {c.action}"><h3>{escape(channel_name(c.channel))}</h3>'
             f"<strong>{ACTIONS[c.action]}</strong><p>{text}</p>"
-            f'<p class="note">{CERTAINTY[c.certainty]}. Un {_coin(config)} más traería entre '
+            f'<p class="note">{CERTAINTY[c.certainty]}. Según el cálculo, '
+            f"un {_coin(config)} más traería entre "
             f"{low} y {high} en ventas.{_pays(config, c.pays, given.break_even)}</p></div>"
         )
     if given.test:

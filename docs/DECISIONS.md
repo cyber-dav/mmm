@@ -4,7 +4,7 @@
 
 | Fecha | Decisión | Propuesta | Motivo |
 |---|---|---|---|
-| - | Ninguna | - | - |
+| 2026-12-31 | Usar `shared_demand` en los clientes cuyo presupuesto sigue a las ventas | Sí | Mejora esas tiendas y empeora un poco las demás. [Prueba](research/narrow_ranges.md) |
 
 ## Tomadas
 
@@ -45,3 +45,4 @@
 | 2026-12-31 | La prueba de sensibilidad compara con el mismo ROAS de partida en todos los canales, en lugar de con uno más bajo | Avisa si la conclusión depende del punto de partida elegido por canal. Es criterio propio |
 | 2026-12-31 | El consejo mueve como mucho un 20 % por canal, y solo dice «seguridad alta» si hay un experimento | El modelo suele dar cifras altas de ROAS. Un paso pequeño limita el daño si se equivoca. Los límites (5 %, 20 %, 90 %) son criterio propio, sin comparar |
 | 2026-12-31 | Con ventas netas y totales en el mismo archivo se usan las netas | Descuentan las devoluciones. Se puede cambiar en la pantalla |
+| 2026-12-31 | Google de marca no sube en el reparto sin un experimento de ese canal | Subirlo vendía menos en 7 de 8 tiendas inventadas. Es criterio propio |

@@ -369,3 +369,24 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - La consulta de Shopify no se ha ejecutado en una tienda real, y «Costo» está sin confirmar con un archivo.
 - Los descuentos de Shopify aún no se convierten en promoción, y Google Trends no tiene su propia subida.
 - No se ha vuelto a probar en Windows.
+
+**En la aplicación:** la versión de prueba usa ya este cálculo, repetido con la misma tienda sintética. «Qué hacer ahora» dice que su dato quedó fuera del rango en unos 4 de cada 10 casos de las tiendas más realistas, y pasa de «Seguridad media» a «Seguridad limitada».
+
+## Rangos más estrechos y recomendaciones más seguras (2026-12-31)
+
+**Plan:** medir qué estrecha los rangos sin perder el valor real, avisar de datos raros y dejar de recomendar lo que sale mal en las tiendas inventadas.
+
+**Hecho**
+- [Prueba con 21 tiendas nuevas](research/narrow_ranges.md): solo los experimentos estrechan el rango del ROAS, a cerca de un tercio.
+- `optimization/experiments.py`: qué canal probar, cómo, y cuánto se estrecharía su rango.
+- `margin` en la configuración: dice si el siguiente euro gana o pierde dinero.
+- Avisos de ventas raras, saltos y gasto con un cero de más (`ingest/oddities.py`), y de canales sin pruebas suficientes.
+- El reparto no sube Google de marca sin un experimento. Antes lo recomendaba, y en 7 de 8 tiendas vendía menos.
+- `shared_demand`: cuenta como demanda lo que todos los canales suben y bajan a la vez. Apagado, a la espera de Gema.
+
+**Límites**
+- El siguiente euro sigue sin ser fiable cuando el presupuesto sigue a las ventas: 2 de 6 casos dentro del rango.
+- Si Meta genera búsquedas de marca, el modelo le sigue dando menos mérito del que tiene.
+- Nada de esto se ha probado con un cliente real.
+
+**Pruebas:** 242 de 242 pasan, lentas incluidas. `ruff` y `mypy` sin errores. No se ha probado en Windows.
