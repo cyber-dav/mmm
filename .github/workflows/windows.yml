@@ -17,7 +17,9 @@ jobs:
       - name: Open the application and use it
         shell: pwsh
         run: |
-          $app = Start-Process cmd -ArgumentList '/c', '"Abrir Marketing Mix.bat" --no-browser > app.log 2>&1' -PassThru -WindowStyle Hidden
+          $app = Start-Process cmd -ArgumentList '/c', 'call "Abrir Marketing Mix.bat" --no-browser > app.log 2>&1' -PassThru -WindowStyle Hidden
+          Start-Sleep 5
+          if ($app.HasExited) { Get-Content app.log -Encoding utf8; exit 1 }
           python tools/try_app.py
           $code = $LASTEXITCODE
           Get-Content app.log -Encoding utf8

@@ -337,7 +337,8 @@ class Api:
             value = _amount(amount)
             if name not in plan.index or value is None:
                 raise FormError("Escribe el gasto de cada canal")
-            plan[name] = value
+            # The page shows whole amounts: the same figure means no change.
+            plan[name] = usual[name] if value == round(usual[name]) else value
         result = compare(model, plan, usual, found.blockers())
         return self._comparison(result, found.config().currency)
 

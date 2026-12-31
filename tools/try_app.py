@@ -20,7 +20,7 @@ def call(method: str, path: str, body: Any = None) -> Any:
 
 def main() -> None:
     """Create the invented shop, calculate it quickly and open the report."""
-    for _ in range(900):
+    for _ in range(480):
         try:
             call("GET", "/")
             break

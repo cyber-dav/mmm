@@ -11,7 +11,7 @@ from mmm.features.design import CALENDAR
 from mmm.ingest.build import Dataset, build_dataset
 from mmm.ingest.platforms import describe_export
 from mmm.ingest.readers import read_rows
-from mmm.ingest.schema import OPTIONAL_METRICS, DataError
+from mmm.ingest.schema import DATE, OPTIONAL_METRICS, DataError
 from mmm.synthetic import generate
 from mmm.web.forms import (
     ClientForm,
@@ -91,7 +91,8 @@ class Workspace:
         form = self.create("Tienda de ejemplo", "ES", "EUR")
         shop = generate("base", 42)
         extra = [name for name in map(str, shop.table) if name.endswith(OPTIONAL_METRICS)]
-        table = shop.table.drop(columns=[*CALENDAR, *extra]).round(2)
+        table = shop.table.drop(columns=[*CALENDAR, *extra])
+        table = table.round({name: 2 for name in table if name != DATE})
         content = table.to_csv(index=False).encode()
         form.sales = self.add_sales(form.client, "tienda inventada.csv", content)
         self.save(form)

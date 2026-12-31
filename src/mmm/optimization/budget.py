@@ -13,7 +13,7 @@ import pandas as pd
 from mmm.features.transforms import Array
 from mmm.models.base import LEVEL, BaseMMM, interval
 
-Verdict = Literal["recomendado", "no concluyente", "bloqueado"]
+Verdict = Literal["recomendado", "no concluyente", "desaconsejado", "bloqueado"]
 STEPS = 400
 # Without explicit limits, how far a channel may move from its share of the budget.
 DEFAULT_RANGE = (0.5, 1.5)
@@ -103,6 +103,9 @@ def compare(
     verdict: Verdict = "recomendado"
     if reasons:
         verdict = "bloqueado"
+    elif gain[2] < 0:
+        verdict = "desaconsejado"
+        reasons.append("Todo el rango es negativo: lo más probable es que venda menos")
     elif gain[1] <= 0:
         verdict = "no concluyente"
         reasons.append(

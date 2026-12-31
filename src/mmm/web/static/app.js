@@ -61,7 +61,7 @@ const select = (options, value, change, label) => h("select", { onchange: (e) =>
 const codes = (value) => Object.fromEntries([...new Set([...CURRENCIES, value])].map((c) => [c, c]));
 const field = (label, control) => h("label", {}, label, control);
 const amount = (value) => value === "" ? null : Number(value);
-const notice = (kind, title, ...rest) => h("div", { className: `notice ${kind}` }, h("strong", {}, title), ...rest);
+const notice = (kind, title, ...rest) => h("div", { className: `notice ${kind}` }, h("strong", {}, title), ...rest.filter(Boolean));
 const list = (items) => h("ul", {}, items.map((item) => h("li", {}, item)));
 const when = (text) => new Date(text).toLocaleString("es", { dateStyle: "long", timeStyle: "short" });
 
@@ -356,9 +356,10 @@ function showPlan(target, data, unit, own) {
     return;
   }
   const good = data.verdict === "recomendado";
-  const title = good ? `Vendería más: entre ${data.low} y ${data.high} por ${unit}, según el modelo` : "No concluyente: no está claro que venda más";
-  target.replaceChildren(notice(good ? "good" : "warn", title,
-    h("p", {}, good ? `Probabilidad de vender más: ${data.probability}. Pruébalo poco a poco y mira si las ventas responden.` : `El cambio estaría entre ${data.low} y ${data.high} por ${unit}.`),
+  const worse = data.verdict === "desaconsejado";
+  const title = worse ? `Vendería menos: el cambio sería de ${data.low} a ${data.high} por ${unit}` : good ? `Vendería más: entre ${data.low} y ${data.high} por ${unit}, según el modelo` : "No concluyente: no está claro que venda más";
+  target.replaceChildren(notice(good ? "good" : worse ? "bad" : "warn", title,
+    worse ? null : h("p", {}, good ? `Probabilidad de vender más: ${data.probability}. Pruébalo poco a poco y mira si las ventas responden.` : `El cambio estaría entre ${data.low} y ${data.high} por ${unit}.`),
     data.reasons.length ? list(data.reasons) : null),
   h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Canal"),
     ["Gasto habitual", own ? "Tu plan" : "Reparto propuesto", "Cambio en ventas"].map((t) => h("th", { className: "n" }, t)))),
@@ -387,7 +388,7 @@ async function budgetPage(state, body, id) {
   const table = (titles, cells) => h("div", { className: "scroll" }, h("table", {},
     h("thead", {}, h("tr", {}, titles.map((t, i) => h("th", { className: i ? "n" : "" }, t)))),
     h("tbody", {}, data.channels.map((c) => h("tr", {}, h("td", {}, c.name), cells(c).map((cell) => h("td", { className: "n" }, cell)))))));
-  const format = (value) => `${value.toLocaleString("es")} ${currency}`;
+  const format = (value) => `${value.toLocaleString("es", { useGrouping: "always" })} ${currency}`;
   body.replaceChildren(head, h("h2", {}, "Buscar el mejor reparto"),
     h("p", { className: "soft" }, `Reparte un presupuesto por ${unit} para vender más. Si no pones límites, cada canal se mueve como mucho la mitad arriba o abajo.`),
     h("div", { className: "fields" }, field(`Presupuesto por ${unit}, en ${currency}`, number(budget, (v) => { budget = v; }))),

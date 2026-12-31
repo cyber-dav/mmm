@@ -251,6 +251,8 @@ def _budget_sentence(config: ClientConfig, budget: dict[str, Any]) -> str:
         )
     if budget["verdict"] == "bloqueado":
         return "<strong>No se recomienda ningún reparto de presupuesto</strong> con este análisis."
+    if budget["verdict"] == "desaconsejado":
+        return f"<strong>Este reparto vendería menos</strong>: el cambio sería de {amounts}."
     return (
         f"<strong>No concluyente: no está claro que otro reparto venda más.</strong> El cambio "
         f"estaría entre {amounts} por {_unit(config)}."

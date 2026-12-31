@@ -136,3 +136,13 @@ def test_no_recent_spend_is_an_error() -> None:
     curves.spend.iloc[-13:] = 0
     with pytest.raises(ValueError, match="reciente"):
         usual_plan(cast(BaseMMM, curves))
+
+
+def test_a_plan_that_surely_sells_less_is_advised_against() -> None:
+    fitted = model([1000, 500], [100, 100])
+    usual = usual_plan(fitted)
+    result = compare(fitted, usual * 0.2, usual)
+
+    assert result.gain[2] < 0
+    assert result.verdict == "desaconsejado"
+    assert compare(fitted, usual * 0.2, usual, ["poco histórico"]).verdict == "bloqueado"
