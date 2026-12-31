@@ -11,6 +11,8 @@ from pathlib import Path
 
 DEMO = Path(__file__).parent / "demo"
 STATIC = Path(__file__).parents[1] / "src" / "mmm" / "web" / "static"
+# In the order in which they need each other.
+MODULES = ("core", "charts", "screens", "shop", "sources", "app")
 ABOUT = (
     "Versión de prueba de una aplicación de Marketing Mix Model: mide cuánto vende cada canal "
     "de publicidad y prueba repartos de presupuesto. Se recorren las pantallas de clientes, "
@@ -34,7 +36,10 @@ def styles(name: str) -> str:
 def build() -> str:
     """Whole page."""
     page = (STATIC / "index.html").read_text(encoding="utf-8")
-    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    # One module: what one file asks of another is already there.
+    app = "\n".join((STATIC / f"{name}.js").read_text(encoding="utf-8") for name in MODULES)
+    app = re.sub(r"^import .*?;\n", "", app, flags=re.M)
+    app = re.sub(r"^export ", "", app, flags=re.M)
     icons = (STATIC / "icons.svg").read_text(encoding="utf-8")
     banner = (DEMO / "banner.html").read_text(encoding="utf-8")
     server = (DEMO / "server.js").read_text(encoding="utf-8")

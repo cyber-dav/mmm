@@ -134,6 +134,17 @@ class PyMCMarketingMMM(BaseMMM):
     def _predictive(
         self, dates: pd.Series, inputs: pd.DataFrame, after_training: bool, level: float
     ) -> pd.DataFrame:
+        draws = self._sales_draws(inputs, after_training)
+        rows = [interval(column, level) for column in draws.T]
+        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
+        out.insert(0, DATE, dates.to_numpy())
+        return out
+
+    def predictive_draws(self, future: pd.DataFrame) -> Array:
+        """Draws of the sales of the periods right after training, as draws × periods."""
+        return self._sales_draws(self._inputs(future), True)
+
+    def _sales_draws(self, inputs: pd.DataFrame, after_training: bool) -> Array:
         samples = self._fitted().sample_posterior_predictive(
             inputs,
             include_last_observations=after_training,
@@ -141,11 +152,8 @@ class PyMCMarketingMMM(BaseMMM):
             random_seed=self.config.seed,
             progressbar=False,
         )
-        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(dates), -1)
-        rows = [interval(row * self._sales_scale(), level) for row in draws]
-        out = pd.DataFrame(rows, columns=["media", "minimo", "maximo"])
-        out.insert(0, DATE, dates.to_numpy())
-        return out
+        draws = samples["y"].transpose("date", ...).to_numpy().reshape(len(inputs), -1)
+        return np.asarray(draws.T * self._sales_scale(), dtype=float)
 
     def sampling_quality(self) -> dict[str, float]:
         """Worst ``rhat`` and ``ess`` of the parameters, and number of ``divergences``."""
@@ -202,6 +210,20 @@ class PyMCMarketingMMM(BaseMMM):
         kappa, slope = posterior["kappa"][:, None, :], posterior["slope"][:, None, :]
         share = saturate(self.config.saturation, scaled, kappa, slope)
         return np.asarray(posterior["beta"][:, None, :] * share * self._sales_scale(), dtype=float)
+
+    def carryover_draws(self) -> Array:
+        """Share of the effect that arrives in each period, as draws × channels × periods."""
+        posterior, window = self._parameters(), self.config.adstock_window
+        out = np.empty((len(posterior["beta"]), len(self.channels), window))
+        for j, channel in enumerate(self.config.channels):
+            for i in range(len(out)):
+                if channel.adstock == "weibull":
+                    out[i, j] = weibull_weights(
+                        posterior["lam"][i, j], posterior["k"][i, j], window
+                    )
+                else:
+                    out[i, j] = geometric_weights(posterior["alpha"][i, j], window)
+        return out
 
     def contributions(self, level: float = LEVEL) -> pd.DataFrame:
         """Sales attributed to each channel and to the baseline in training."""

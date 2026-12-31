@@ -19,6 +19,7 @@ from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 PACKAGE = "mmm-tool"
 FIT, BACKTEST, SENSITIVITY = "fit", "backtest", "sensitivity"
 GOOGLE = "google.json"
+TOTAL = "total.json"
 CUSTOMERS = "customers.json"
 ZONE_PANEL = "zones.json"
 # Second calculation of the same shop, with the ups and downs that channels share as demand.
@@ -129,10 +130,10 @@ class Run:
         """Fitted model."""
         return PyMCMarketingMMM.load(self.folder / "model")
 
-    def ways(self) -> list[BaseMMM]:
+    def ways(self, model: BaseMMM | None = None) -> list[BaseMMM]:
         """All the calculations of this shop: the main one and, if there is a doubt, another."""
         other = self.folder / OTHER_WAY
-        found: list[BaseMMM] = [self.model()]
+        found: list[BaseMMM] = [model or self.model()]
         if (other / "model.json").is_file():
             found.append(PyMCMarketingMMM.load(other))
         return found
@@ -146,6 +147,10 @@ class Run:
             for row in self.read_json(ZONE_PANEL)["channels"]
             if row["util"]
         }
+
+    def total(self) -> dict[str, Any] | None:
+        """Advice on the total budget, if it has been worked out."""
+        return dict(self.read_json(TOTAL)) if (self.folder / TOTAL).is_file() else None
 
     def save_checks(self, stage: str, checks: list[Check]) -> None:
         """Write the checks of a stage, replacing earlier ones of the same stage."""

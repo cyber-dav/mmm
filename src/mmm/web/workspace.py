@@ -19,6 +19,7 @@ from mmm.web.forms import (
     ExtraForm,
     FormError,
     PartForm,
+    Plan,
     Platform,
     SalesForm,
     SourceForm,
@@ -48,6 +49,7 @@ class Workspace:
         self.processed = self.root / "data" / "processed"
         self.configs = self.root / "config" / "clients"
         self.runs = self.root / "runs"
+        self.plans = self.root / "config" / "plans"
 
     def config_path(self, client: str) -> Path:
         """Configuration written by the application."""
@@ -77,6 +79,23 @@ class Workspace:
         temporary = path.with_suffix(".tmp")
         temporary.write_text(form.model_dump_json(indent=2), encoding="utf-8")
         temporary.replace(path)
+
+    def load_plans(self, client: str) -> list[Plan]:
+        """Plans saved for a client, newest first."""
+        self._form_path(client)  # rejects a name that is not one of a client
+        path = self.plans / f"{client}.json"
+        if not path.is_file():
+            return []
+        return [Plan.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))]
+
+    def save_plans(self, client: str, plans: list[Plan]) -> None:
+        """Write the plans of a client."""
+        self._form_path(client)
+        self.plans.mkdir(parents=True, exist_ok=True)
+        text = json.dumps([plan.model_dump(mode="json") for plan in plans], ensure_ascii=False)
+        temporary = self.plans / f"{client}.tmp"
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(self.plans / f"{client}.json")
 
     def create(
         self, name: str, country: str, currency: str, channels: list[str] | None = None

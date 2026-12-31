@@ -405,3 +405,42 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - En la versión de prueba, apuntar una prueba no cambia el resultado, porque está grabado.
 
 **En Windows (2026-12-31):** la aplicación se abre, calcula la tienda de ejemplo y pasa las 237 pruebas rápidas en un servidor de GitHub con Windows, con el commit a492f21. Al descomprimir la versión nueva sobre la anterior, un cliente ya creado conserva sus archivos y su análisis (comprobado en Linux). No se ha probado en un ordenador doméstico.
+
+## Datos nuevos, conexiones y versión en línea (2026-12-31)
+
+**Hecho**
+- Entrada por archivo de clientes nuevos, coste y beneficio, ventas y gasto por zona, ventas por canal de venta, correos, búsquedas de Google Trends y descuentos de Shopify. También Excel. Formatos en [data_schema.md](data_schema.md).
+- `connect/`: descarga desde Shopify, Google Ads y Meta, con permiso, elección de cuenta y actualización. `mmm sync` lo hace sin abrir la aplicación.
+- `web/online.py` y `web/users.py`: usuarios, contraseñas, límite de intentos y clientes que cada lector puede ver.
+- `server/`: instalación con Docker. Probada de principio a fin en una máquina de pruebas: usuario nuevo, entrada por HTTPS con un certificado de prueba, tienda inventada y cálculo rápido.
+
+**Límites**
+- Las conexiones solo se han probado con respuestas inventadas a partir de la documentación. No se ha conectado ninguna cuenta real. Lo menos seguro: el formato exacto de las filas de Shopify, si admite una dirección de vuelta en `http://localhost`, y el acceso de Meta a cuentas de otras empresas.
+- Con las ventas conectadas a Shopify no entra el gasto que hoy va como columna del archivo de ventas, como el de TikTok.
+- Los títulos en español de los informes nuevos de Shopify, Klaviyo y los informes por región no se han comprobado con archivos reales.
+- No hay segundo paso al entrar. La versión en línea no ha pasado una revisión de seguridad externa.
+
+**Pruebas:** 322 de 322 pasan, lentas incluidas. `ruff` y `mypy` sin errores. Las rápidas pasan también en un servidor de GitHub con Windows, incluido el cifrado de las claves (commit 5b12f11).
+
+## Plataforma completa: pantallas, planes, pruebas y Excel (2026-12-31)
+
+**Plan:** aplicar las nueve mejoras del informe de carencias, aprobadas por Gema («Hazlo todo»). Esta sección cubre las pantallas y su unión con los datos y los cálculos nuevos.
+
+**Hecho**
+- Consejos: bajar solo donde casi seguro se pierde dinero; subir, siempre como prueba. Un canal que no se puede medir nunca sube.
+- `reporting/cards.py`: cada cifra abre una ficha con qué significa, qué hacer, qué seguridad tiene, de dónde sale y qué la aclararía. Los 20 puntos son resultados igual de posibles.
+- Pantallas: Resumen, Presupuesto con barras y gasto total, Pruebas por zonas, Seguimiento, Ventas por mes y origen, Canales con la curva, e Informe.
+- Planes: se guardan, se comparan y se empiezan. El Seguimiento dice si el gasto fue el del plan y si las ventas van como se esperaba.
+- Pruebas por zonas: propone zonas y fechas, avisa si no mediría nada, mide el resultado y lo pasa al siguiente cálculo.
+- Tablas en Excel (`reporting/excel.py`), comparación entre análisis y lista de clientes con su decisión y sus dudas.
+- Archivos nuevos y conexiones, dentro del paso Archivos.
+
+**Límites**
+- El Seguimiento dice si las ventas entran en lo esperado, no que el plan sea la causa. Avisa cuando el cambio es demasiado pequeño para verse.
+- El rango del gasto real y el del plan suponen que todo lo demás sigue igual.
+- `notebooks/tracking_trial.py`: 12 tiendas inventadas y dos fechas cada una, 24 casos sin cambios de plan. En 23 las ventas entran en el rango total (el rango promete 90 %) y en 1 avisa sin motivo. No mide cuántas veces detectaría un plan que de verdad funciona mal.
+- Las conexiones y los archivos nuevos siguen sin probarse con cuentas y archivos reales.
+
+**Sin activar:** el efecto de las promociones antes y después, y las zonas dentro del cálculo general. Están escritos y siguen en prueba con tiendas inventadas; la primera versión de las promociones exageraba cuánto quitan.
+
+**Pruebas:** 365 de 365 pasan (354 rápidas y 11 lentas). `ruff` y `mypy` sin errores. Las rápidas pasan también en Windows. La carpeta nueva abre los clientes y análisis de dos versiones anteriores sin tocar sus datos.

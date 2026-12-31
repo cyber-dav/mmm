@@ -86,6 +86,8 @@ NOTES: dict[tuple[Question, str], str] = {
     ("presupuesto", "si"): "El presupuesto sube cuando se esperan más ventas. Con tres canales "
     "o más, si todos suben a la vez, el cálculo lo cuenta como más demanda. Aun así, sus cifras "
     "pueden salir altas: compruébalas con un experimento",
+    ("presupuesto", "nose"): "Como no se sabe si el presupuesto sube con las ventas, se calcula "
+    "de las dos formas y solo se aconseja lo que sale en las dos. Tarda algo más",
 }
 TOPICS: dict[Question, str] = {
     "iva": "IVA", "devoluciones": "devoluciones", "paises": "países", "stock": "stock",
@@ -198,6 +200,23 @@ class ExtraColumn(StrictModel):
 
     column: str
     role: str = ""
+
+
+class Plan(StrictModel):
+    """Spend per period of each channel that the user wants to keep or to carry out."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=80)
+    created: str
+    # Analysis that it was made with.
+    run: str
+    spend: dict[str, float]
+    usual: dict[str, float]
+    # Expected change in sales per period, and in profit if the margin is known.
+    sales: tuple[float, float]
+    profit: tuple[float, float] | None = None
+    # First day of a plan that is being carried out. Without it, it is only an idea.
+    start: dt.date | None = None
 
 
 class ExtraForm(StrictModel):
@@ -667,6 +686,7 @@ def to_config(form: ClientForm) -> ClientConfig:
         extras=[_extra(kind, extra) for kind, extra in form.extras.items()],
         margin=form.margin,
         shared_demand=budget is not None and budget.value == "si",
+        demand_unsure=budget is not None and budget.value == "nose",
         experiments=[_experiment(form, test, channels) for test in form.experiments],
         brand=BrandConfig(name=form.name, color=form.color, logo=form.logo),
     )

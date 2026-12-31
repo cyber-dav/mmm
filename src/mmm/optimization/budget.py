@@ -55,6 +55,10 @@ class Comparison:
     reasons: list[str] = field(default_factory=list)
 
 
+WORSE = "Todo el rango es negativo: lo más probable es que venda menos"
+UNSURE = "El rango de la mejora incluye el cero: con estos datos no se puede asegurar que venda más"
+
+
 def usual_plan(model: BaseMMM, budget: float | None = None, periods: int = 13) -> pd.Series:
     """Average spend of the last periods, rescaled to a budget if given."""
     recent = model.training_spend().tail(periods).mean()
@@ -109,13 +113,10 @@ def compare(
         verdict = "bloqueado"
     elif gain[2] < 0:
         verdict = "desaconsejado"
-        reasons.append("Todo el rango es negativo: lo más probable es que venda menos")
+        reasons.append(WORSE)
     elif gain[1] <= 0:
         verdict = "no concluyente"
-        reasons.append(
-            "El rango de la mejora incluye el cero: con estos datos no se puede asegurar que "
-            "venda más"
-        )
+        reasons.append(UNSURE)
     beyond = [name for name in names if plan[name] > spend[name].max()]
     if beyond:
         reasons.append(f"Gasto nunca visto en {', '.join(beyond)}: el resultado es una suposición")

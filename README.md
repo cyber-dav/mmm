@@ -48,6 +48,8 @@ El último comando indica dónde está el informe: un solo archivo HTML que se a
 | `mmm optimize --budget 100000 --constraints "meta_ads=20000:50000,tiktok=:10000"` | Repartir un presupuesto, con un mínimo y un máximo por canal |
 | `mmm what-if --spend "tiktok=0"` | Simular un cambio de gasto |
 | `mmm report` | Crear el informe |
+| `mmm sync` | Descargar los datos de las plataformas conectadas. Solo probado con respuestas simuladas |
+| `mmm serve`, `mmm users` | Versión en línea con usuarios. Cómo instalarla: [server/INSTALAR.md](server/INSTALAR.md) |
 
 Cada análisis se guarda en `runs/<cliente>/` con su configuración, una huella de los datos y la versión del código, para poder repetirlo.
 
@@ -57,7 +59,7 @@ Cada análisis se guarda en `runs/<cliente>/` con su configuración, una huella 
 - **Los resultados son rangos, no cifras exactas.**
 - **Hay que contrastar con experimentos** de incrementalidad siempre que se pueda. Se añaden en `experiments`, dentro de la configuración.
 - **Con menos de dos años de datos, o con un gasto que apenas cambia, la herramienta avisa y no recomienda repartos.**
-- **Se maximizan ventas, no beneficio.**
+- **Sin el margen de la tienda no se puede decir si un canal gana dinero.** Con él, los consejos miran el beneficio de la primera compra, sin contar las siguientes.
 - **Los datos de clientes no se suben a GitHub.** `data/raw/`, `data/processed/`, `runs/` y `config/clients/` están excluidos.
 
 Cómo se calcula: [docs/methodology.md](docs/methodology.md). Decisiones: [docs/DECISIONS.md](docs/DECISIONS.md).

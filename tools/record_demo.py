@@ -20,12 +20,25 @@ from starlette.testclient import TestClient
 from mmm.evaluation.checks import weak_channels
 from mmm.runs import Run
 from mmm.synthetic import generate
+from mmm.synthetic.customers import with_customers
 from mmm.web.app import create_app
 from mmm.web.forms import MARKS, NOTES, TOPICS
 
+sys.path.insert(0, str(Path(__file__).parent))
+from demo_zones import TEST, zone_files
+
 OUT = Path(__file__).parent / "demo" / "data.json"
 NAME = "Tienda inventada"
-FILES = {"sales": "ventas.csv", "meta_ads": "meta.csv", "google_ads": "google.csv"}
+FILES = {
+    "sales": "ventas.csv",
+    "meta_ads": "meta.csv",
+    "google_ads": "google.csv",
+    "extra-customers": "clientes.csv",
+    "extra-profit": "costes.csv",
+    "extra-sales_channels": "canales de venta.csv",
+    "extra-regions": "ventas por provincia.csv",
+    "extra-region_spend": "gasto por provincia.csv",
+}
 DATES = [
     {
         "name": "Aniversario",
@@ -43,17 +56,36 @@ ANSWERS = {
 }
 
 
-def files() -> dict[str, bytes]:
-    """Sales file and exports of the invented shop."""
-    table, random = generate("base", 42).table.copy(), np.random.default_rng(1)
+# Weeks that arrive after the calculation, while a plan is being carried out.
+LATER = 6
+PLAN = "Menos TikTok"
+
+
+def files(last: int | None = None, plan: dict[str, float] | None = None) -> dict[str, bytes]:
+    """Files of the invented shop.
+
+    Args:
+        last: Weeks to include. All if None.
+        plan: Weekly spend of some channels in the later weeks, with what sales would change.
+    """
+    shop = with_customers(generate("base", 42))
+    table, random = shop.shop.table.copy(), np.random.default_rng(1)
     size = len(table)
+    if plan:
+        after = table.index >= size - LATER
+        truth = generate("base", 42).marginal_roas
+        for name, amount in plan.items():
+            new = amount * random.normal(1, 0.03, LATER)
+            old = table.loc[after, f"{name}_gasto"]
+            factor = 1 + truth[name] * (new - old) / table.loc[after, "ventas"]
+            for column in ("ventas", "ventas_nuevos", "ventas_con_coste", "beneficio_bruto"):
+                table.loc[after, column] *= factor
+            table.loc[after, f"{name}_gasto"] = new
     table["Búsquedas de marca"] = (
         50 + 10 * np.sin(np.arange(size) / 6) + random.normal(0, 4, size)
     ).round()
     table["Falta de stock"] = np.where(random.random(size) < 0.1, 0.3, 0)
     keep = ["ventas", "youtube_gasto", "tiktok_gasto", "organico_visitas", "promocion"]
-    sales = table[["fecha", *keep, "Búsquedas de marca", "Falta de stock"]].copy()
-    sales[keep] = sales[keep].round(2)
 
     def export(column: str, first: str, second: str, share: tuple[float, float]) -> pd.DataFrame:
         rows = []
@@ -64,12 +96,45 @@ def files() -> dict[str, bytes]:
                 rows.append((day.date(), second, "EUR", round(spend / 7 * (1 - part), 2)))
         return pd.DataFrame(rows, columns=["Día", "Campaña", "Código de moneda", "Coste"])
 
+    sales = table[["fecha", *keep, "Búsquedas de marca", "Falta de stock"]].copy()
+    sales[keep] = sales[keep].round(2)
     google = export("google_ads_gasto", "BRAND ES", "PMax SINMARCA", (0.2, 0.5))
     meta = export("meta_ads_gasto", "Captación", "Retargeting", (0.6, 0.8))
     meta = meta.drop(columns="Código de moneda")
     meta.columns = pd.Index(["Día", "Nombre de la campaña", "Importe gastado (EUR)"])
-    tables = {"sales": sales, "meta_ads": meta, "google_ads": google}
-    return {kind: table.to_csv(index=False).encode() for kind, table in tables.items()}
+    new = table["ventas_nuevos"].round(2)
+    customers = pd.DataFrame(
+        {
+            "fecha": table["fecha"],
+            "ventas_nuevos": new,
+            "ventas_recurrentes": (table["ventas"] - new).round(2),
+            "clientes_nuevos": table["clientes_nuevos"].astype(int),
+        }
+    )
+    profit = table[["fecha", "ventas_con_coste", "beneficio_bruto"]].round(2)
+    places = pd.concat(
+        pd.DataFrame(
+            {"fecha": table["fecha"], "canal_venta": name, "ventas": (table["ventas"] * part)}
+        ).round(2)
+        for name, part in (("Tienda online", 0.82), ("Tienda física", 0.13), ("Marketplace", 0.05))
+    )
+    tables = {
+        "sales": sales,
+        "meta_ads": meta,
+        "google_ads": google,
+        "extra-customers": customers,
+        "extra-profit": profit,
+        "extra-sales_channels": places,
+    }
+    if last is not None:
+        end = table["fecha"].iloc[last - 1] + pd.Timedelta(days=6)
+        for kind, content in tables.items():
+            dates = pd.to_datetime(content[content.columns[0]])
+            tables[kind] = content[dates <= end]
+    out = {kind: content.to_csv(index=False).encode() for kind, content in tables.items()}
+    if last is None:
+        out |= {f"extra-{kind}": content for kind, content in zone_files().items()}
+    return out
 
 
 class Page:
@@ -107,24 +172,71 @@ def new(page: Page, name: str) -> str:
 
 
 def prepare(folder: Path) -> None:
-    """Run a quick calculation and a full one."""
+    """Calculate with what was known, decide a plan and load the weeks that came later."""
     page = Page(folder)
     client = new(page, NAME)
-    fill(page, client, files(), split=True)
-    assert page.ask("POST", f"/{client}/check")["ok"]
+    path = f"/{client}"
+    size = len(generate("base", 42).table)
+    fill(page, client, files(size - LATER), split=True)
+    checked = page.ask("POST", f"{path}/check")
+    assert checked.get("ok"), checked
     for quick in (True, False):
-        page.ask("POST", f"/{client}/job", json={"quick": quick})
-        while (job := page.ask("GET", f"/{client}")["job"])["state"] == "running":
+        page.ask("POST", f"{path}/job", json={"quick": quick})
+        while (job := page.ask("GET", path)["job"])["state"] == "running":
             time.sleep(3)
         assert job["state"] == "done", job
         print(job, flush=True)
+    follow(page, client)
+
+
+def follow(page: Page, client: str) -> None:
+    """Start the recommended plan, load the newest data and measure a test by zone."""
+    path = f"/{client}"
+    run = next(item["id"] for item in page.ask("GET", path)["runs"] if not item["draft"])
+    data = page.ask("GET", f"{path}/runs/{run}/results")
+    plan = {c["channel"]: c["advice"]["step"] for c in data["channels"]}
+    start = pd.Timestamp(data["dates"][-1]) + pd.Timedelta(weeks=1)
+    for old in page.ask("GET", f"{path}/plans"):
+        page.ask("DELETE", f"{path}/plans/{old['id']}")
+    kept = page.ask("POST", f"{path}/plans", json={"run": run, "name": PLAN, "plan": plan})
+    page.ask("PUT", f"{path}/plans/{kept[0]['id']}", json={"start": str(start.date())})
+    whole = plan | {"google_ads": plan["google_generica"] + plan["google_marca"]}
+    names = ("youtube", "tiktok", "meta_ads", "google_ads")
+    newest = files(plan={name: whole[name] for name in names})
+    fill(page, client, newest, split=True)
+    checked = page.ask("POST", f"{path}/check")
+    assert checked.get("ok"), checked
+    print([issue["message"] for issue in checked["issues"]])
+    print(page.ask("GET", f"{path}/plans/{kept[0]['id']}/progress")["state"])
+    for old in page.ask("GET", f"{path}/zones")["tests"]:
+        page.ask("DELETE", f"{path}/zones/tests/{old['id']}")
+    test = page.ask("POST", f"{path}/zones/tests", json=TEST)["tests"][0]["id"]
+    print(page.ask("POST", f"{path}/zones/tests/{test}/measure")["tests"][0]["result"]["roas"])
+
+
+def periods(page: Page, address: str) -> dict[str, list[int]]:
+    """Sales by origin of every stretch of months, as plain numbers to take less room."""
+    months = [item["month"] for item in page.ask("GET", f"{address}/results")["months"]]
+    out = {}
+    ends = ("mid", "low", "high")
+    for i, first in enumerate(months):
+        for last in months[i:]:
+            end = (pd.Period(last) + 1).start_time - pd.Timedelta(days=1)
+            found = page.ask("GET", f"{address}/period/{first}-01/{end:%Y-%m-%d}")
+            out[f"{first} {last}"] = [
+                found["sales"],
+                *(int(found[key][x]) for key in ("base", "ads") for x in ends),
+                *(int(c[x]) for c in found["channels"].values() for x in (*ends, "spend")),
+            ]
+    return out
 
 
 def save(folder: Path) -> None:
     """Record every answer that the demo needs."""
     page = Page(folder)
     client = page.ask("GET")[0]["client"]
-    state = page.ask("GET", f"/{client}")
+    path = f"/{client}"
+    state = page.ask("GET", path)
     content = files()
     checks = {}
     for i, (meta, google) in enumerate(
@@ -141,12 +253,26 @@ def save(folder: Path) -> None:
 
     runs = {}
     for item in state["runs"]:
-        path = f"/{client}/runs/{item['id']}"
-        report = page.web.get(f"/api/clients{path}/report").text
+        address = f"{path}/runs/{item['id']}"
+        web = f"/api/clients{address}"
         runs["quick" if item["draft"] else "full"] = item | {
-            "report": report,
-            "budget": page.ask("GET", f"{path}/budget"),
+            "report": page.web.get(f"{web}/report").text,
+            "budget": page.ask("GET", f"{address}/budget"),
+            "results": page.ask("GET", f"{address}/results"),
+            "tables": base64.b64encode(page.web.get(f"{web}/tables").content).decode(),
+            "periods": periods(page, address),
         }
+    zones = page.ask("GET", f"{path}/zones")
+    proposals = {
+        f"{channel} {design}": page.ask(
+            "POST",
+            f"{path}/zones/propose",
+            json={"channel": channel, "design": design, "run": runs["full"]["id"]},
+        )
+        for channel in zones["names"]
+        for design in ("apagar", "subir_y_bajar")
+    }
+    plans = page.ask("GET", f"{path}/plans")
     model = Run(folder / "runs" / client / runs["full"]["id"]).model()
     draws = model._parameters()
     curve = np.stack([draws[name] for name in ("kappa", "slope", "beta")]).astype("<f4")
@@ -159,6 +285,12 @@ def save(folder: Path) -> None:
         "marks": {question: label for question, (_, label) in MARKS.items()},
         "checks": checks,
         "runs": runs,
+        "zones": zones,
+        "proposals": proposals,
+        "plans": plans,
+        "progress": page.ask("GET", f"{path}/plans/{plans[0]['id']}/progress"),
+        "summary": page.ask("GET")[0]["summary"],
+        "extra_kinds": state["extra_kinds"],
         "curve": {
             "channels": model.channels,
             "usual": usual.tolist(),

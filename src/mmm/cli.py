@@ -263,3 +263,127 @@ def open_app(
     if browser:
         threading.Timer(1.5, webbrowser.open, [address]).start()
     uvicorn.run(create_app(root), host="127.0.0.1", port=port, log_level="warning")
+
+
+@app.command("sync")
+def sync(
+    root: Annotated[Path, typer.Option(help="Carpeta donde se guardan los datos")] = Path("."),
+    client: Annotated[str | None, typer.Option(help="Solo este cliente")] = None,
+    every: Annotated[
+        int, typer.Option(min=0, help="Repetir cada tantas horas. Con 0, solo una vez")
+    ] = 0,
+) -> None:
+    """Descarga los datos nuevos de las plataformas conectadas. No calcula nada."""
+    import time
+
+    from mmm.connect.service import Connector
+    from mmm.web.workspace import Workspace
+
+    connector = Connector(Workspace(root))
+    while True:
+        failed = False
+        for name in [client] if client else [form.client for form in connector.space.clients()]:
+            try:
+                if not connector.load(name).services:
+                    continue
+                status = connector.refresh(name)
+            except ValueError as error:
+                typer.echo(f"{name}: {error}", err=True)
+                failed = True
+                continue
+            for service in status["services"].values():
+                if service["connected"] or service["problem"]:
+                    done = "actualizado" if service.get("ok") else "con problemas"
+                    typer.echo(f"{name}, {service['name']}: {done}")
+                    failed |= not service.get("ok")
+                    for message in service.get("messages", []):
+                        typer.echo(f"  - {message}")
+        if not every:
+            raise typer.Exit(code=int(failed))
+        time.sleep(every * 3600)
+
+
+@app.command("serve")
+def serve(
+    domain: Annotated[str, typer.Option(help="Nombre del servidor: mmm.miagencia.com")],
+    root: Annotated[Path, typer.Option(help="Carpeta donde se guardan los datos")] = Path("."),
+    host: Annotated[str, typer.Option(help="Dirección en la que escucha")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(min=1024, max=65535, help="Puerto")] = 8420,
+) -> None:
+    """Abre la aplicación en un servidor, con usuarios. Necesita HTTPS delante."""
+    import uvicorn
+
+    from mmm.web.online import create_online_app
+
+    try:
+        online = create_online_app(root, domain)
+    except ValueError as error:
+        raise _fail(error) from error
+    # The addresses of visitors are only believed from the proxy of FORWARDED_ALLOW_IPS.
+    # Requests are not listed, since some carry a code of Shopify or Google.
+    uvicorn.run(
+        online, host=host, port=port, log_level="info", access_log=False, server_header=False
+    )
+
+
+users_app = typer.Typer(help="Personas que pueden entrar en la versión en línea.")
+app.add_typer(users_app, name="users")
+RootOption = Annotated[Path, typer.Option(help="Carpeta donde se guardan los datos")]
+
+
+@users_app.command("add")
+def add_user(
+    name: str,
+    reader: Annotated[bool, typer.Option("--reader", help="Solo puede mirar")] = False,
+    client: Annotated[
+        list[str] | None, typer.Option(help="Con --reader, clientes que ve. Repetible")
+    ] = None,
+    root: RootOption = Path("."),
+) -> None:
+    """Crea un usuario y enseña su contraseña una sola vez."""
+    from mmm.web.users import UserStore
+    from mmm.web.workspace import Workspace
+
+    try:
+        for item in client or []:
+            Workspace(root).load(item)
+        password = UserStore(root).add(name, "lector" if reader else "editor", client or None)
+    except ValueError as error:
+        raise _fail(error) from error
+    typer.echo(
+        f"Contraseña de {name}: {password}\nNo se vuelve a enseñar. Puede cambiarla en /clave"
+    )
+
+
+@users_app.command("list")
+def list_users(root: RootOption = Path(".")) -> None:
+    """Enseña quién puede entrar."""
+    from mmm.web.users import UserStore
+
+    for name, user in UserStore(root).load().items():
+        seen = "todos los clientes" if user.clients is None else ", ".join(user.clients)
+        typer.echo(f"{name}: {'puede cambiar' if user.role == 'editor' else 'solo mira'}, {seen}")
+
+
+@users_app.command("password")
+def reset_password(name: str, root: RootOption = Path(".")) -> None:
+    """Pone una contraseña nueva a quien la ha perdido."""
+    from mmm.web.users import UserStore
+
+    try:
+        password = UserStore(root).change_password(name)
+    except ValueError as error:
+        raise _fail(error) from error
+    typer.echo(f"Contraseña nueva de {name}: {password}")
+
+
+@users_app.command("remove")
+def remove_user(name: str, root: RootOption = Path(".")) -> None:
+    """Quita el acceso al momento."""
+    from mmm.web.users import UserStore
+
+    try:
+        UserStore(root).remove(name)
+    except ValueError as error:
+        raise _fail(error) from error
+    typer.echo(f"{name} ya no puede entrar")

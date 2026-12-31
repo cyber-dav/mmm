@@ -57,7 +57,7 @@ class FakeModel(BaseMMM):
         return self.quality
 
     def control_draws(self) -> dict[str, Array]:
-        raise NotImplementedError
+        return {"promocion": np.full(101, self.promotion)}
 
     def control_effects(self, level: float = 0.9) -> pd.DataFrame:
         value = self.promotion
