@@ -14,9 +14,7 @@ from mmm.evaluation.checks import (
     weak_channels,
 )
 from mmm.evaluation.customers import (
-    customers_config,
     customers_reading,
-    customers_table,
     enough_history,
 )
 from mmm.evaluation.google import google_config, google_reading
@@ -69,10 +67,7 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
     if zones is not None:
         run.write_json(ZONE_PANEL, zones)
     if enough_history(dataset.table, config):
-        second = PyMCMarketingMMM(customers_config(config), sampler=sampler)
-        second.fit(customers_table(dataset.table))
-        reading = customers_reading(second, model, dataset.table, config)
-        run.write_json(CUSTOMERS, reading)
+        run.write_json(CUSTOMERS, customers_reading(model, dataset.table, config))
     if config.dips:
         effects = promotion_effects(model)
         effects.to_csv(run.folder / "promotions.csv", index=False)

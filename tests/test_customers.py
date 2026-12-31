@@ -11,7 +11,6 @@ from mmm.evaluation.customers import (
     LESS,
     MORE,
     customers_reading,
-    customers_table,
     enough_history,
     known_periods,
     new_share,
@@ -40,26 +39,21 @@ class Known:
     def media_draws(self) -> Array:
         return np.asarray(self.draws[:, None, :] * self.spend.to_numpy()[None], dtype=float)
 
-    def contributions(self, level: float = 0.9) -> pd.DataFrame:
-        sold = self.draws.mean(axis=0) * self.spend.sum().to_numpy()
-        return pd.DataFrame(
-            {
-                "canal": self.spend.columns,
-                "media": sold,
-                "minimo": 0.9 * sold,
-                "maximo": 1.1 * sold,
-                "porcentaje": 0.1,
-            }
-        )
 
-    def roas(self) -> pd.DataFrame:
-        return pd.DataFrame({"canal": self.spend.columns, "roas": self.draws.mean(axis=0)})
+class Exact:
+    """Calculation that knows what each channel sold every week."""
 
-    def control_effects(self) -> pd.DataFrame:
-        return pd.DataFrame(columns=["variable", "media", "minimo", "maximo"])
+    def __init__(self, shop: SyntheticData) -> None:
+        sold = shop.contributions[shop.config.channel_names].to_numpy()
+        doubt = np.exp(np.random.default_rng(3).normal(0, 0.01, (600, 1, 1)))
+        self.sold = doubt * sold
+        self.roas = np.array([shop.roas[name] for name in shop.config.channel_names]) * doubt[:, 0]
 
-    def sampling_quality(self) -> dict[str, float]:
-        return {"rhat": 1.0, "ess": 4000.0, "divergences": 0.0}
+    def media_draws(self) -> Array:
+        return np.asarray(self.sold, dtype=float)
+
+    def roas_draws(self) -> tuple[Array, Array]:
+        return self.roas, self.roas / 2
 
 
 @pytest.fixture
@@ -70,12 +64,6 @@ def shop() -> SyntheticData:
 def spend_of(shop: SyntheticData) -> pd.DataFrame:
     names = shop.config.channel_names
     return pd.DataFrame({name: shop.table[f"{name}_gasto"] for name in names})
-
-
-def test_the_second_target_has_the_level_of_all_sales(shop: SyntheticData) -> None:
-    table = customers_table(shop.table)
-    assert table["ventas"].sum() == pytest.approx(shop.table["ventas"].sum())
-    assert NEW_IN_BASE < new_share(shop.table) < 0.6
 
 
 def test_only_the_last_stretch_with_figures_is_used(shop: SyntheticData) -> None:
@@ -89,20 +77,33 @@ def test_only_the_last_stretch_with_figures_is_used(shop: SyntheticData) -> None
 
 
 def test_channels_that_bring_more_new_customers_than_the_shop(shop: SyntheticData) -> None:
-    share, spend = new_share(shop.table), spend_of(shop)
-    main = cast(BaseMMM, Known([2.0, 2.0, 2.0, 2.0], spend))
-    # In the second fit everything is raised to the level of all sales.
-    second = cast(BaseMMM, Known([3.0, 1.0, 2.0, 2.01], spend))
-    found = customers_reading(second, main, shop.table, shop.config)
+    share = new_share(shop.table)
+    assert NEW_IN_BASE < share < 0.6
+    model = cast(BaseMMM, Exact(shop))
+    # Almost all that Meta sells comes from them, and hardly any of what Google does.
+    parts = {"meta_ads": 0.9, "google_ads": 0.05, "youtube": share, "tiktok": share}
+    new = 30_000 + 5_000 * shop.table["promocion"]
+    new += sum(part * shop.contributions[name] for name, part in parts.items())
+    table = shop.table.assign(ventas_nuevos=new, clientes_nuevos=new / 60)
+    share = new_share(table)
+    found = customers_reading(model, table, shop.config)
     rows = {row["canal"]: row for row in found["channels"]}
+    assert found["new_share"] == pytest.approx(share)
     assert rows["meta_ads"]["resultado"] == MORE
     assert rows["google_ads"]["resultado"] == LESS
-    assert rows["youtube"]["resultado"] == "dudoso"
-    assert rows["meta_ads"]["roas"] == pytest.approx(3 * share, rel=0.02)
-    assert rows["meta_ads"]["parte_nuevos"] == pytest.approx(1.5 * share, rel=0.02)
-    # The synthetic order is worth 60, so a customer costs 60 over the ROAS.
-    assert rows["meta_ads"]["coste_cliente"] == pytest.approx(60 / (3 * share), rel=0.02)
+    assert rows["meta_ads"]["parte_nuevos"] == pytest.approx(0.9, abs=0.03)
+    assert rows["meta_ads"]["roas"] == pytest.approx(0.9 * shop.roas["meta_ads"], rel=0.05)
+    cost = 60 / (0.9 * shop.roas["meta_ads"])
+    assert rows["meta_ads"]["coste_cliente"] == pytest.approx(cost, rel=0.05)
     json.dumps(found)
+
+
+def test_brand_search_is_never_clear() -> None:
+    shop = with_customers(generate("brand_search")).shop
+    found = customers_reading(cast(BaseMMM, Exact(shop)), shop.table, shop.config)
+    rows = {row["canal"]: row for row in found["channels"]}
+    assert rows["google_marca"]["resultado"] == "dudoso"
+    assert rows["meta_ads"]["resultado"] == MORE
 
 
 def test_margin_comes_from_products_with_a_known_cost(shop: SyntheticData) -> None:
