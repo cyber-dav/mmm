@@ -6,20 +6,23 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from mmm.config import SourceConfig, save_config
+from mmm.config import ExtraKind, SourceConfig, save_config
 from mmm.features.design import CALENDAR
 from mmm.ingest.build import Dataset, build_dataset
-from mmm.ingest.platforms import describe_export
+from mmm.ingest.extras import find_header
+from mmm.ingest.platforms import describe_export, read_export
 from mmm.ingest.readers import read_rows
 from mmm.ingest.schema import DATE, OPTIONAL_METRICS, DataError
 from mmm.synthetic import generate
 from mmm.web.forms import (
     ClientForm,
+    ExtraForm,
     FormError,
     PartForm,
     Platform,
     SalesForm,
     SourceForm,
+    extra_columns,
     guess_roles,
     notes,
     slug,
@@ -128,7 +131,7 @@ class Workspace:
     def add_sales(self, client: str, original: str, content: bytes) -> SalesForm:
         """Keep a sales file and guess what each column means."""
         _reject_spreadsheet(content)
-        name = self.store(client, "ventas", content)
+        name = self.store(client, "ventas", content, _suffix(content))
         rows = [row for row in read_rows(self.raw / client / name) if any(row)]
         header = rows[0]
         if len(rows) < 2 or len(header) < 2:
@@ -148,7 +151,7 @@ class Workspace:
     ) -> SourceForm:
         """Keep an export and read which currency and campaigns it has."""
         _reject_spreadsheet(content)
-        name = self.store(client, platform, content)
+        name = self.store(client, platform, content, _suffix(content))
         source = SourceConfig(platform=platform, file=name, channel=platform)
         try:
             currency, campaigns = describe_export(self.raw / client / name, source)
@@ -157,6 +160,53 @@ class Workspace:
         return SourceForm(
             file=name, original=original, account_currency=currency, campaigns=campaigns
         )
+
+    def add_extra(self, client: str, kind: ExtraKind, original: str, content: bytes) -> ExtraForm:
+        """Keep an additional file and guess what each column means."""
+        _reject_spreadsheet(content)
+        name = self.store(client, kind, content, _suffix(content))
+        try:
+            rows = read_rows(self.raw / client / name)
+        except DataError as error:
+            raise FormError(str(error).replace(name, original)) from error
+        at = find_header(kind, rows)
+        header, body = rows[at], [row for row in rows[at + 1 :] if any(row)]
+        if not body or sum(map(bool, header)) < 2:
+            raise FormError(f"«{original}» debe tener una fila de títulos y datos debajo")
+        named = [column for column in header if column]
+        if len(named) != len(set(named)):
+            raise FormError(f"«{original}» tiene columnas con el título repetido")
+        return ExtraForm(
+            file=name,
+            original=original,
+            columns=extra_columns(kind, header),
+            samples={
+                column: value for column, value in zip(header, body[0], strict=False) if column
+            },
+        )
+
+    def add_region_report(
+        self, form: ClientForm, platform: Platform, original: str, content: bytes
+    ) -> PartForm:
+        """Keep the report of a platform split by region, once it can be read."""
+        source = form.sources.get(platform)
+        if source is None:
+            raise FormError("Sube antes el informe normal de esta plataforma")
+        _reject_spreadsheet(content)
+        name = self.store(form.client, f"{platform}-zonas", content, _suffix(content))
+        reading = SourceConfig(
+            platform=platform,
+            file=name,
+            channel=platform,
+            decimal=source.decimal,
+            date_format=source.date_format,
+        )
+        try:
+            path = self.raw / form.client / name
+            read_export(path, reading, source.account_currency or form.currency, False, True)
+        except DataError as error:
+            raise FormError(readable(form, str(error).replace(name, original))) from error
+        return PartForm(file=name, original=original)
 
     def add_logo(self, client: str, original: str, content: bytes) -> str:
         """Keep a logo and return its path."""
@@ -184,19 +234,26 @@ class Workspace:
 
 
 def _reject_spreadsheet(content: bytes) -> None:
-    if content.startswith((b"PK", b"\xd0\xcf\x11\xe0")):
-        raise FormError("Es un archivo de Excel. Ábrelo y guárdalo como CSV antes de subirlo")
+    if content.startswith(b"\xd0\xcf\x11\xe0"):
+        raise FormError(
+            "Es un Excel antiguo (.xls). Ábrelo y guárdalo como .xlsx o CSV antes de subirlo"
+        )
+
+
+def _suffix(content: bytes) -> str:
+    return ".xlsx" if content.startswith(b"PK") else ".csv"
 
 
 def fingerprint(form: ClientForm) -> str:
     """Changes when anything that affects the data or the result changes."""
     data = form.model_dump(mode="json", exclude={"checked", "name", "color", "logo", "margin"})
-    for name in ("commercial_dates", "channels", "answers", "experiments"):
+    for name in ("commercial_dates", "channels", "answers", "experiments", "extras"):
         if not data[name]:  # clients saved before these fields keep their check
             del data[name]
     for source in data["sources"].values():
-        if not source["more"]:
-            del source["more"]
+        for name in ("more", "regions"):
+            if not source[name]:
+                del source[name]
     budget = form.answers.get("presupuesto")
     if budget and budget.value == "si":  # it did not change the calculation before
         data["shared_demand"] = True
@@ -205,9 +262,11 @@ def fingerprint(form: ClientForm) -> str:
 
 def readable(form: ClientForm, message: str) -> str:
     """Name the files as the user knows them."""
-    files: list[SalesForm | SourceForm | PartForm | None] = [form.sales]
+    files: list[SalesForm | SourceForm | ExtraForm | PartForm | None] = [form.sales]
     for source in form.sources.values():
-        files += [source, *source.more]
+        files += [source, *source.more, *source.regions]
+    for extra in form.extras.values():
+        files += [extra, *extra.more]
     for item in files:
         if item is not None:
             message = message.replace(item.file, f"«{item.original}»")

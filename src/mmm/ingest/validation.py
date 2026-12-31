@@ -12,6 +12,7 @@ from mmm.ingest.schema import (
     CLICKS,
     CONVERSIONS,
     DATE,
+    FACTS,
     GEO,
     IMPRESSIONS,
     SALES,
@@ -93,7 +94,7 @@ def _structure(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
                 Issue("error", "gaps", f"Faltan {len(gaps)} fechas, la primera {gaps[0].date()}")
             )
     controls = {control.name for control in config.controls}
-    numeric = table.drop(columns=[DATE, GEO], errors="ignore")
+    numeric = table.drop(columns=[DATE, GEO, *FACTS], errors="ignore")
     for column in numeric:
         values = pd.to_numeric(numeric[column], errors="coerce")
         if not np.isfinite(values).all():

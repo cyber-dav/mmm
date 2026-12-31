@@ -1,20 +1,24 @@
 """What to do with each channel, how sure it is and which small step comes first.
 
-It only orders what the model already knows: the best split of the usual budget and the
-draws of the next euro. Nothing is called clear without an experiment on the channel,
-because in realistic synthetic shops the range of the next euro often misses the truth.
+It only orders what the model already knows: whether the next euro pays for itself, the
+best split of the usual budget and how much the data say about each channel. In realistic
+synthetic shops "it loses money" was right 41 times out of 43 and "it makes money" 5 out of
+9, so money is taken out with the first one, and put in only as a test unless an experiment
+backs it.
 """
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
 
+from mmm.evaluation.checks import weak_channels
 from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM, interval
 from mmm.optimization.budget import Comparison, optimize, unproven, usual_plan
 from mmm.optimization.experiments import plan_experiments
-from mmm.optimization.profit import break_even, next_euro
+from mmm.optimization.profit import EARNS, LOSES, break_even, next_euro
 from mmm.runs import Run
 
 Action = Literal["subir", "bajar", "mantener", "probar"]
@@ -32,7 +36,8 @@ class ChannelAdvice:
 
     Attributes:
         channel: Name in the configuration.
-        action: ``probar`` means that the model would move it, but is not sure enough.
+        action: ``probar`` is a change to make only for some weeks, while sales are watched.
+            If ``step`` is the usual spend, there is not even a direction: it needs a test.
         certainty: How sure the direction of the change is. None without a change.
         usual: Current spend.
         step: Spend of the first step.
@@ -40,6 +45,8 @@ class ChannelAdvice:
         next_euro: Range of the sales that one more euro would bring.
         pays: Whether that euro earns money with the client's margin: ``gana``, ``pierde``
             or ``dudoso``. None if the margin is not known.
+        weak: Whether the data are not enough to measure the channel.
+        held: Whether it is a channel that is not raised without an experiment.
     """
 
     channel: str
@@ -50,6 +57,8 @@ class ChannelAdvice:
     target: float
     next_euro: tuple[float, float]
     pays: str | None = None
+    weak: bool = False
+    held: bool = False
 
 
 @dataclass(frozen=True)
@@ -72,25 +81,35 @@ class Advice:
     test_width: tuple[float, float] | None = None
     break_even: float | None = None
 
+    @property
+    def total(self) -> tuple[float, float]:
+        """Spend of all the channels, today and after the first step."""
+        return sum(c.usual for c in self.channels), sum(c.step for c in self.channels)
+
 
 def advice(run: Run, model: BaseMMM) -> Advice:
-    """Advice of a finished run, for the usual budget."""
+    """Advice of a finished run."""
     if blockers := run.blockers():
         return Advice(blockers, [])
+    config = run.config()
     usual = usual_plan(model)
-    tested = {experiment.channel for experiment in run.config().experiments}
+    tested = {experiment.channel for experiment in config.experiments}
+    weak, held = set(weak_channels(model)) - tested, unproven(config)
+    pays = None
+    if config.margin is not None:
+        found = next_euro(model, config.margin)
+        pays = dict(zip(found["canal"], found["resultado"], strict=True))
     given = build_advice(
-        optimize(model, float(usual.sum()), held=unproven(run.config())),
+        optimize(model, float(usual.sum()), held=held, fixed=weak),
         model.roas_draws()[1],
         list(usual.index),
         tested,
+        weak,
+        held,
+        pays,
+        None if config.margin is None else break_even(config.margin),
+        model.training_spend().max().to_numpy(dtype=float),
     )
-    margin = run.config().margin
-    if margin is not None:
-        found = next_euro(model, margin)
-        pays = dict(zip(found["canal"], found["resultado"], strict=True))
-        channels = [replace(c, pays=pays[c.channel]) for c in given.channels]
-        given = replace(given, channels=channels, break_even=break_even(margin))
     tests = plan_experiments(model)
     tests = tests[~tests["canal"].isin(tested)]
     if tests.empty:
@@ -104,7 +123,17 @@ def advice(run: Run, model: BaseMMM) -> Advice:
     )
 
 
-def build_advice(plan: Comparison, marginal: Array, names: list[str], tested: set[str]) -> Advice:
+def build_advice(
+    plan: Comparison,
+    marginal: Array,
+    names: list[str],
+    tested: set[str],
+    weak: Collection[str] = (),
+    held: Collection[str] = (),
+    pays: Mapping[str, str] | None = None,
+    needed: float | None = None,
+    highest: Array | None = None,
+) -> Advice:
     """Turn the best plan into steps.
 
     Args:
@@ -112,43 +141,46 @@ def build_advice(plan: Comparison, marginal: Array, names: list[str], tested: se
         marginal: Draws of the next euro, with one column per channel.
         names: Channels, in the order of the columns.
         tested: Channels with an experiment.
+        weak: Channels that the data cannot measure. Money only leaves them if not even the
+            best case pays for itself.
+        held: Channels that never get more money without an experiment.
+        pays: Whether the next euro of each channel earns money, if the margin is known.
+        needed: Sales that a euro must bring to pay for itself, if the margin is known.
+        highest: Highest spend seen in each channel, never exceeded.
     """
     rows = plan.channels.set_index("canal").loc[names]
     usual = rows["gasto_actual"].to_numpy(dtype=float)
     change = rows["gasto_nuevo"].to_numpy(dtype=float) - usual
-    wanted = np.abs(change) > SMALL * np.maximum(usual, 1e-9)
+    small = SMALL * np.maximum(usual, 1e-9)
+    fixed = np.array([name in weak for name in names])
+    change = np.where((np.abs(change) > small) & ~fixed, change, 0.0)
     if plan.verdict != "recomendado":
-        wanted[:] = False
-    change = np.where(wanted, change, 0.0)
-
-    chance = np.zeros(len(names))
-    up, down = np.maximum(change, 0), np.maximum(-change, 0)
-    if up.sum() and down.sum():
-        gains = marginal @ (up / up.sum())
-        losses = marginal @ (down / down.sum())
-        for j in range(len(names)):
-            better = marginal[:, j] > losses if change[j] > 0 else marginal[:, j] < gains
-            chance[j] = better.mean()
-    sure = wanted & (chance > PROBABLE)
-    up, down = np.where(sure, up, 0), np.where(sure, down, 0)
-    # The same money leaves some channels and reaches others.
-    moved = min(up.sum(), down.sum())
-    if moved:
-        move = up * moved / up.sum() - down * moved / down.sum()
-        most = float(np.max(np.abs(move) / np.maximum(usual, 1e-9)))
-        first = move * min(1.0, FIRST_STEP / most)
+        change[:] = 0
+    if pays is None or needed is None:
+        first, move, doubtful = _swap(change, usual, marginal)
     else:
-        move = first = np.zeros(len(names))
+        first, move, doubtful = _by_profit(
+            change, usual, marginal, names, {*held, *weak}, pays, needed
+        )
+        if highest is not None:
+            room = np.maximum(highest - usual, 0)
+            first, move = np.minimum(first, room), np.minimum(move, room)
 
     channels = []
     for j, name in enumerate(names):
         action: Action = "mantener"
         certainty: Certainty | None = None
-        if move[j]:
-            action = "subir" if move[j] > 0 else "bajar"
-            certainty = "clara" if chance[j] > CLEAR and name in tested else "probable"
-        elif wanted[j]:
+        if abs(first[j]) > small[j]:
+            up, backed = first[j] > 0, name in tested
+            # Taking money out of what loses it is safe. Anything else is a test.
+            certain = backed or (not up and pays is not None)
+            action = ("subir" if up else "bajar") if certain else "probar"
+            certainty = "clara" if backed else "probable"
+        elif name in weak or doubtful[j]:
             action, certainty = "probar", "dudosa"
+            first[j] = move[j] = 0
+        else:
+            first[j] = move[j] = 0
         _, low, high = interval(marginal[:, j])
         channels.append(
             ChannelAdvice(
@@ -159,6 +191,9 @@ def build_advice(plan: Comparison, marginal: Array, names: list[str], tested: se
                 float(usual[j] + first[j]),
                 float(usual[j] + move[j]),
                 (low, high),
+                None if pays is None else pays[name],
+                name in weak,
+                name in held,
             )
         )
     width = [
@@ -166,4 +201,53 @@ def build_advice(plan: Comparison, marginal: Array, names: list[str], tested: se
         for c in channels
     ]
     test = names[int(np.argmax(width))] if any(width) else None
-    return Advice([], channels, test)
+    return Advice([], channels, test, break_even=needed)
+
+
+def _swap(change: Array, usual: Array, marginal: Array) -> tuple[Array, Array, Array]:
+    """Without a margin: the same money leaves some channels and reaches better ones."""
+    chance = np.zeros(len(usual))
+    up, down = np.maximum(change, 0), np.maximum(-change, 0)
+    if up.sum() and down.sum():
+        gains = marginal @ (up / up.sum())
+        losses = marginal @ (down / down.sum())
+        for j in range(len(usual)):
+            better = marginal[:, j] > losses if change[j] > 0 else marginal[:, j] < gains
+            chance[j] = better.mean()
+    sure = (change != 0) & (chance > PROBABLE)
+    up, down = np.where(sure, up, 0), np.where(sure, down, 0)
+    moved = min(up.sum(), down.sum())
+    if not moved:
+        return np.zeros(len(usual)), np.zeros(len(usual)), change != 0
+    move = up * moved / up.sum() - down * moved / down.sum()
+    most = float(np.max(np.abs(move) / np.maximum(usual, 1e-9)))
+    return move * min(1.0, FIRST_STEP / most), move, (change != 0) & ~sure
+
+
+def _by_profit(
+    change: Array,
+    usual: Array,
+    marginal: Array,
+    names: list[str],
+    held: Collection[str],
+    pays: Mapping[str, str],
+    needed: float,
+) -> tuple[Array, Array, Array]:
+    """With a margin: less where the next euro loses money, even if nobody else gets it."""
+    first, guess = np.zeros(len(names)), np.zeros(len(names), dtype=bool)
+    doubtful = np.array([pays[name] not in (EARNS, LOSES) for name in names])
+    for j, name in enumerate(names):
+        likely = float((marginal[:, j] > needed).mean()) > 0.5
+        if pays[name] == LOSES:
+            first[j] = -FIRST_STEP * usual[j]
+        elif name not in held and (pays[name] == EARNS or (likely and change[j] > 0)):
+            first[j] = FIRST_STEP * usual[j]
+            guess[j] = pays[name] != EARNS
+    # A raise that may lose money only uses what is taken out of other channels.
+    freed = -first[first < 0].sum()
+    if first[guess].sum() > freed:
+        first[guess] *= freed / first[guess].sum()
+    # Where the plan goes further in the same direction, that is the place to stop.
+    further = np.sign(change) == np.sign(first)
+    move = np.where(further & (np.abs(change) > np.abs(first)), change, first)
+    return first, move, doubtful

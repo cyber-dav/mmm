@@ -1,6 +1,8 @@
 """CSV reading that never guesses silently: ambiguous numbers or dates raise."""
 
 import csv
+import datetime as dt
+import io
 import re
 from pathlib import Path
 
@@ -12,8 +14,10 @@ EMPTY = {"", "-", "--", "nan"}
 
 
 def read_rows(path: Path) -> list[list[str]]:
-    """Read a CSV as text rows, detecting encoding and separator."""
+    """Read a CSV or Excel file as text rows, detecting encoding and separator."""
     raw = path.read_bytes()
+    if raw.startswith(b"PK"):
+        return _excel_rows(raw, path.name)
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         text = raw.decode("utf-16")
     else:
@@ -27,6 +31,43 @@ def read_rows(path: Path) -> list[list[str]]:
     # The separator is the one that splits the widest line into most columns.
     separator = max(";\t,", key=lambda sep: max(line.count(sep) for line in lines[:20]))
     return [[cell.strip() for cell in row] for row in csv.reader(lines, delimiter=separator)]
+
+
+def _excel_rows(raw: bytes, name: str) -> list[list[str]]:
+    """Rows of the only sheet with data. Several of them would be a guess, so they raise."""
+    from openpyxl import load_workbook
+
+    try:
+        # read_only trusts the size written in the file, which some exports get wrong.
+        book = load_workbook(io.BytesIO(raw), data_only=True)
+    except Exception as error:
+        raise DataError(f"{name}: no se puede abrir como Excel. Guárdalo como CSV") from error
+    sheets = {}
+    for sheet in book.worksheets:
+        rows = [[_cell_text(cell) for cell in row] for row in sheet.iter_rows(values_only=True)]
+        rows = [row for row in rows if any(row)]
+        if rows:
+            width = max(i for row in rows for i, cell in enumerate(row) if cell) + 1
+            sheets[sheet.title] = [row[:width] for row in rows]
+    if not sheets:
+        raise DataError(f"El archivo {name} está vacío")
+    if len(sheets) > 1:
+        raise DataError(
+            f"{name}: tiene datos en varias hojas ({', '.join(sheets)}). Deja solo la que quieres "
+            "usar"
+        )
+    return next(iter(sheets.values()))
+
+
+def _cell_text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, dt.datetime):
+        return value.date().isoformat() if value.time() == dt.time() else value.isoformat(" ")
+    if isinstance(value, float):
+        # Enough decimals to tell the decimal point from a thousands separator.
+        return str(int(value)) if value.is_integer() else f"{value:.6f}"
+    return str(value).strip()
 
 
 def _decimal_evidence(value: str) -> str | None:

@@ -8,14 +8,25 @@ import pandas as pd
 
 from mmm.config import SourceConfig
 from mmm.ingest.readers import parse_dates, parse_numbers, read_rows
-from mmm.ingest.schema import CLICKS, CONVERSIONS, DATE, IMPRESSIONS, SPEND, DataError
+from mmm.ingest.schema import (
+    CLICKS,
+    CONVERSIONS,
+    DATE,
+    IMPRESSIONS,
+    SPEND,
+    VALUE,
+    ZONE,
+    DataError,
+)
+from mmm.ingest.zones import zone_key
 
 START, END, CAMPAIGN, CURRENCY = "start", "end", "campaign", "currency"
 DAILY_EXPORT = {
     "meta_ads": "Desglose > Por tiempo > Día",
     "google_ads": "Segmentar > Tiempo > Día",
 }
-METRICS = (SPEND, IMPRESSIONS, CLICKS, CONVERSIONS)
+METRICS = (SPEND, IMPRESSIONS, CLICKS, CONVERSIONS, VALUE)
+MONEY = (SPEND, VALUE)
 
 # Header aliases, compared without accents, case or the currency suffix.
 ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
@@ -28,6 +39,14 @@ ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
         IMPRESSIONS: ("impressions", "impresiones"),
         CLICKS: ("link clicks", "clics en el enlace", "clicks (all)", "clics (todos)"),
         CONVERSIONS: ("purchases", "compras", "website purchases", "compras en el sitio web"),
+        VALUE: (
+            "purchases conversion value",
+            "valor de conversion de compras",
+            "valor de conversion de las compras",
+            "website purchases conversion value",
+            "valor de conversion de compras en el sitio web",
+        ),
+        ZONE: ("region",),
         CURRENCY: ("currency", "divisa"),
     },
     "google_ads": {
@@ -37,6 +56,20 @@ ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
         IMPRESSIONS: ("impr.", "impressions", "impresiones"),
         CLICKS: ("clicks", "clics"),
         CONVERSIONS: ("conversions", "conversiones"),
+        VALUE: (
+            "conv. value",
+            "conversion value",
+            "valor de conv.",
+            "valor conv.",
+            "valor de conversion",
+        ),
+        ZONE: (
+            "region",
+            "region (user location)",
+            "region (matched)",
+            "region (ubicacion del usuario)",
+            "region (coincidente)",
+        ),
         CURRENCY: ("currency code", "codigo de moneda"),
     },
 }
@@ -68,7 +101,9 @@ def _is_header(row: list[str], source: SourceConfig) -> bool:
     return SPEND in columns and (DATE in columns or {START, END} <= set(columns))
 
 
-def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -> pd.DataFrame:
+def read_export(
+    path: Path, source: SourceConfig, currency: str, weekly: bool, by_region: bool = False
+) -> pd.DataFrame:
     """Read an export and return spend and metrics by date and channel.
 
     Args:
@@ -76,9 +111,10 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
         source: How to interpret it.
         currency: Currency of the ad account; any other one is rejected.
         weekly: Whether rows that cover one Monday-to-Sunday week are acceptable.
+        by_region: Whether to keep the region of each row, which must be in the file.
 
     Returns:
-        Long table with ``fecha``, ``canal`` and the metrics found.
+        Long table with ``fecha``, ``canal``, ``zona`` if asked for, and the metrics found.
     """
     rows = read_rows(path)
     # Google Ads writes the title and the date range above the header.
@@ -87,6 +123,8 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
         raise DataError(_no_header(path, source))
     header = rows[position]
     columns = _find_columns(header, source)
+    if by_region and ZONE not in columns:
+        raise DataError(f"{path.name}: falta la columna de región")
     date_at = columns[DATE if DATE in columns else START]
     by_week = DATE in columns and _normalize(header[columns[DATE]]) in ("week", "semana")
     body = [
@@ -111,12 +149,16 @@ def read_export(path: Path, source: SourceConfig, currency: str, weekly: bool) -
 
     metrics = [metric for metric in METRICS if metric in columns]
     result = parse_numbers(table[metrics], path.name, source.decimal).fillna(0.0)
-    if not source.partial:
+    if not source.partial and not by_region:
         spend = float(result[SPEND].sum())
         _check_account_total(rows[position + 1 :], columns[SPEND], spend, path, source)
     result.insert(0, "canal", _assign_channel(table, source, path.name))
     result.insert(0, DATE, dates)
-    return result.groupby([DATE, "canal"], as_index=False).sum()
+    keys = [DATE, "canal"]
+    if by_region:
+        result.insert(0, ZONE, table[ZONE].map(zone_key))
+        keys.append(ZONE)
+    return result.groupby(keys, as_index=False).sum()
 
 
 def describe_export(path: Path, source: SourceConfig) -> tuple[str | None, list[str]]:

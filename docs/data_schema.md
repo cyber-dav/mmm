@@ -56,6 +56,30 @@ Columnas que calcula la herramienta: `festivos`, `black_friday` (del lunes anter
 
 > **Verificado (2026-12-30)** con una descarga real en español de cada plataforma, de un mes y por día: las sumas coinciden con el total mensual descargado aparte. No se ha probado con informes en inglés ni con exportaciones de dos años.
 
+## Archivos adicionales
+
+Opcionales. Cada uno se indica en `extras`, en la configuración, con su tipo (`kind`), o se sube desde la aplicación. Las columnas se reconocen por su título; si no, se indican en `columns`, del título original a su significado. Los días que caen entre el primero y el último sin filas cuentan como cero. Las semanas que el archivo no cubre quedan vacías, que significa «no se sabe», y nunca en cero.
+
+| Tipo | Columnas | Resultado |
+|---|---|---|
+| `customers` | Fecha, cliente nuevo o recurrente, ventas netas | `ventas_nuevos`, `ventas_recurrentes` y, si viene, `clientes_nuevos` |
+| `profit` | Fecha y dos de estas tres: coste de los productos, ventas con coste apuntado, beneficio bruto | `coste_producto`, `ventas_con_coste`, `beneficio_bruto`. El margen es beneficio entre ventas con coste |
+| `emails` | Fecha de envío, destinatarios | `correos_enviados`. Una semana sin envíos es un cero |
+| `trends` | El archivo de Google Trends tal cual | `busquedas_marca`. Cada semana de Trends se reparte en sus siete días |
+| `regions` | Fecha, zona, ventas netas y, si viene, pedidos | Tabla aparte `zonas`, por día |
+| `region_spend` | Fecha, zona, canal, gasto en la moneda del cliente | Se suma a `zonas` |
+| `sales_channels` | Fecha, canal de venta, ventas netas | Tabla aparte `canales_venta`, por periodo |
+
+El gasto por zona de Meta y Google va mejor en `region_files`, dentro de su `source`: es el mismo informe con la columna de región, y usa la misma moneda y las mismas reglas. Nunca se suma al gasto total. En `zonas`, una columna de gasto vacía significa que la plataforma no lo da por zona; un cero, que no se gastó. Los nombres de zona se unifican («Bogotá, D.C.» y «Bogota, Colombia» son `bogota`) y lo que no tiene zona va a `sin_zona`.
+
+Ninguno de estos datos entra en el modelo por sí solo, salvo las búsquedas de marca y, desde la aplicación, los correos, que se añaden como control.
+
+Si el archivo de ventas trae ventas brutas y descuentos de Shopify, la herramienta calcula con ellos `promocion`. Shopify solo cuenta códigos y descuentos automáticos: una rebaja hecha cambiando el precio del producto no aparece y hay que apuntarla aparte.
+
+`<canal>_valor` es el valor de las compras que declara cada plataforma. Sirve para comparar, no para calcular.
+
+> **Sin verificar con archivos reales:** los títulos de Shopify, Klaviyo, Google Trends y los informes por región salen de la documentación o son la traducción más probable.
+
 ## Números y fechas
 
 Se aceptan `1.234,56` y `1,234.56`. Si no se puede distinguir (`1.234` puede ser mil doscientos treinta y cuatro o uno coma dos), la herramienta se detiene y pide que se indique, en lugar de adivinar. Lo mismo con `03/04/2024`.

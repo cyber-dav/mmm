@@ -17,11 +17,24 @@ from mmm.config import (
     ControlConfig,
     DateRange,
     ExperimentConfig,
+    ExtraConfig,
+    ExtraKind,
     SourceConfig,
     StrictModel,
 )
 from mmm.features.design import CALENDAR
-from mmm.ingest.schema import DATE, OPTIONAL_METRICS, ORGANIC_METRIC, SALES, SPEND
+from mmm.ingest.extras import KINDS, complete, recognise
+from mmm.ingest.schema import (
+    DATE,
+    DISCOUNTS,
+    EMAILS,
+    GROSS_SALES,
+    OPTIONAL_METRICS,
+    ORGANIC_METRIC,
+    PROMOTION,
+    SALES,
+    SPEND,
+)
 from mmm.ingest.validation import Issue
 from mmm.reporting.formats import NAMES, channel_name
 
@@ -30,6 +43,8 @@ Kind = Literal[
     "ventas",
     "gasto",
     "promocion",
+    "descuento",
+    "bruto",
     "organico",
     "busquedas",
     "stock",
@@ -41,10 +56,11 @@ Platform = Literal["meta_ads", "google_ads"]
 Question = Literal[
     "iva", "devoluciones", "paises", "presupuesto", "stock", "promociones", "pedidos"
 ]
-PROMOTION = "promocion"
 SEARCHES = "busquedas_marca"
 STOCK = "sin_stock"
 GOOGLE = "google_ads"
+GROSS_WORDS = {"ventas_brutas", "gross_sales"}
+DISCOUNT_WORDS = {"descuentos", "discounts"}
 GOOGLE_BRAND, GOOGLE_GENERIC = "google_marca", "google_generica"
 # In "sinmarca" there is "marca", so what is not brand goes first.
 NOT_BRAND = [
@@ -86,6 +102,26 @@ SALES_WORDS = {
     "ventas", "ventas_totales", "ventas_netas", "ingresos", "facturacion",
     "total_sales", "net_sales", "sales", "revenue",
 }  # fmt: skip
+
+
+ROLE_NAMES = {
+    "fecha": "Fecha",
+    "ventas": "Ventas",
+    "tipo_cliente": "Cliente nuevo o recurrente",
+    "ventas_nuevos": "Ventas a clientes nuevos",
+    "ventas_recurrentes": "Ventas a clientes que repiten",
+    "clientes_nuevos": "Número de clientes nuevos",
+    "coste_producto": "Coste de los productos vendidos",
+    "ventas_con_coste": "Ventas con coste apuntado",
+    "beneficio_bruto": "Beneficio bruto",
+    "zona": "Zona",
+    "pedidos": "Pedidos",
+    "canal": "Canal de publicidad",
+    "gasto": "Gasto",
+    "canal_venta": "Canal de venta",
+    "correos_enviados": "Mensajes enviados",
+    "busquedas": "Búsquedas de la marca",
+}
 
 
 class ColumnRole(StrictModel):
@@ -157,12 +193,33 @@ class ExperimentForm(StrictModel):
     level: Literal["80", "90", "95"] = "90"
 
 
+class ExtraColumn(StrictModel):
+    """Meaning of one column of an additional file. Empty if it is not used."""
+
+    column: str
+    role: str = ""
+
+
+class ExtraForm(StrictModel):
+    """Additional file: new customers, profit, regions, sales channels, emails or searches."""
+
+    file: str
+    original: str
+    more: list[PartForm] = Field(default_factory=list)
+    columns: list[ExtraColumn] = Field(default_factory=list)
+    samples: dict[str, str] = Field(default_factory=dict)
+    decimal: Literal[",", "."] | None = None
+    date_format: str | None = None
+
+
 class SourceForm(StrictModel):
     """Export from an advertising platform and how to read it."""
 
     file: str
     original: str
     more: list[PartForm] = Field(default_factory=list)
+    # The same report split by region.
+    regions: list[PartForm] = Field(default_factory=list)
     account_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     campaigns: list[str] = Field(default_factory=list)
     exchange_rate: float | None = Field(default=None, gt=0)
@@ -186,6 +243,7 @@ class ClientForm(StrictModel):
     frequency: Literal["weekly", "daily"] = "weekly"
     sales: SalesForm | None = None
     sources: dict[Platform, SourceForm] = Field(default_factory=dict)
+    extras: dict[ExtraKind, ExtraForm] = Field(default_factory=dict)
     commercial_dates: list[CommercialDateForm] = Field(default_factory=list)
     # Channels that the client works with. Empty in clients created before this existed.
     channels: list[str] = Field(default_factory=list)
@@ -244,7 +302,35 @@ def guess_roles(columns: list[str]) -> list[ColumnRole]:
     for role in sales:
         if role is not best:
             role.kind = "no"
+    # Discounts are an amount, so they only make sense next to the sales before them.
+    gross = next((role for role in roles if slug(role.column) in GROSS_WORDS), None)
+    discount = next((role for role in roles if slug(role.column) in DISCOUNT_WORDS), None)
+    if gross and discount and not any(role.kind == "promocion" for role in roles):
+        gross.kind, discount.kind = "bruto", "descuento"
     return roles
+
+
+def uploaded_files(form: ClientForm) -> set[str]:
+    """Names of every file of the client, as they are kept."""
+    names = {form.sales.file} if form.sales else set()
+    for source in form.sources.values():
+        names |= {source.file, *(part.file for part in (*source.more, *source.regions))}
+        if source.exchange_rate_file:
+            names.add(source.exchange_rate_file)
+    for extra in form.extras.values():
+        names |= {extra.file, *(part.file for part in extra.more)}
+    return names
+
+
+def extra_columns(kind: ExtraKind, header: list[str]) -> list[ExtraColumn]:
+    """Meaning of each column of an additional file, as far as it is known."""
+    roles = recognise(kind, header)
+    return [ExtraColumn(column=column, role=roles.get(column, "")) for column in header if column]
+
+
+def extra_roles(kind: ExtraKind) -> dict[str, str]:
+    """Meanings that the user can choose from, with a readable name."""
+    return {role: ROLE_NAMES[role] for role in KINDS[kind].roles}
 
 
 def _readable(name: str) -> str:
@@ -263,6 +349,8 @@ def _canonical(role: ColumnRole) -> str:
         "fecha": DATE,
         "ventas": SALES,
         "promocion": PROMOTION,
+        "descuento": DISCOUNTS,
+        "bruto": GROSS_SALES,
         "busquedas": SEARCHES,
         "stock": STOCK,
         "organico": f"organico_{ORGANIC_METRIC}",
@@ -454,6 +542,23 @@ def _searched(channels: list[str], google: list[str]) -> BrandSearchConfig:
     return BrandSearchConfig(column=SEARCHES, channels=found)
 
 
+def _extra(kind: ExtraKind, extra: ExtraForm) -> ExtraConfig:
+    columns = {item.column: item.role for item in extra.columns if item.role}
+    if not complete(kind, set(columns.values())):
+        names = " o ".join(
+            ", ".join(ROLE_NAMES[role] for role in group) for group in KINDS[kind].needs
+        )
+        raise FormError(f"En «{extra.original}» indica estas columnas: {names}")
+    return ExtraConfig(
+        kind=kind,
+        file=extra.file,
+        more_files=[part.file for part in extra.more],
+        columns=columns,
+        decimal=extra.decimal,
+        date_format=extra.date_format,
+    )
+
+
 def to_config(form: ClientForm) -> ClientConfig:
     """Build the configuration that the rest of the tool understands."""
     if form.sales is None:
@@ -499,6 +604,7 @@ def to_config(form: ClientForm) -> ClientConfig:
                 platform=platform,
                 file=source.file,
                 more_files=[part.file for part in source.more],
+                region_files=[part.file for part in source.regions],
                 channel=own[0],
                 rules=rules,
                 currency=source.account_currency if foreign else None,
@@ -525,13 +631,21 @@ def to_config(form: ClientForm) -> ClientConfig:
     _require_channels(form, channels)
     controls = [
         ControlConfig(name=PROMOTION, expected_sign="positive")
-        if role.kind == "promocion"
+        if role.kind in ("promocion", "descuento")
         else ControlConfig(name=STOCK, expected_sign="negative")
         if role.kind == "stock"
         else ControlConfig(name=slug(role.name))
         for role in used
-        if role.kind in ("promocion", "stock", "control")
+        if role.kind in ("promocion", "descuento", "stock", "control")
     ]
+    if "emails" in form.extras:
+        controls.append(ControlConfig(name=EMAILS, aggregate="sum", expected_sign="positive"))
+    if "busquedas" in kinds and "trends" in form.extras:
+        raise FormError(
+            "Las búsquedas de la marca están en el archivo de ventas y en el de Google Trends. "
+            "Deja solo uno"
+        )
+    searched = "busquedas" in kinds or "trends" in form.extras
     budget = form.answers.get("presupuesto")
     return ClientConfig(
         client=form.client,
@@ -544,12 +658,13 @@ def to_config(form: ClientForm) -> ClientConfig:
         organic=["organico"] if "organico" in kinds else [],
         controls=controls,
         commercial_dates=_commercial_dates(form, set(names)),
-        brand_searches=_searched(channels, google) if "busquedas" in kinds else None,
+        brand_searches=_searched(channels, google) if searched else None,
         sales_file=form.sales.file,
         sales_columns=columns,
         sales_decimal=form.sales.decimal,
         sales_date_format=form.sales.date_format,
         sources=sources,
+        extras=[_extra(kind, extra) for kind, extra in form.extras.items()],
         margin=form.margin,
         shared_demand=budget is not None and budget.value == "si",
         experiments=[_experiment(form, test, channels) for test in form.experiments],
