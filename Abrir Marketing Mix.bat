@@ -5,7 +5,9 @@ chcp 65001 >nul
 title Marketing Mix
 cd /d "%~dp0"
 set "TOOLS=%cd%\.tools"
-set "UV_UNMANAGED_INSTALL=%TOOLS%"
+set "UV_ARCH=x86_64"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "UV_ARCH=aarch64"
+set "UV_URL=https://github.com/astral-sh/uv/releases/download/0.11.32/uv-%UV_ARCH%-pc-windows-msvc.zip"
 set "UV_CACHE_DIR=%TOOLS%\cache"
 set "UV_PYTHON_INSTALL_DIR=%TOOLS%\python"
 set "UV_PYTHON_INSTALL_REGISTRY=0"
@@ -15,7 +17,10 @@ set "UV_LINK_MODE=copy"
 
 if not exist "%TOOLS%\uv.exe" (
   echo Preparando la aplicación. Solo pasa la primera vez y tarda unos minutos.
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm https://astral.sh/uv/0.11.32/install.ps1 | iex" || goto :failed
+  if not exist "%TOOLS%" mkdir "%TOOLS%"
+  "%SystemRoot%\System32\curl.exe" -fL --retry 3 -o "%TOOLS%\uv.zip" "%UV_URL%" || goto :failed
+  "%SystemRoot%\System32\tar.exe" -xf "%TOOLS%\uv.zip" -C "%TOOLS%" || goto :failed
+  del "%TOOLS%\uv.zip"
 )
 "%TOOLS%\uv.exe" sync --frozen --no-dev --python 3.13 || goto :failed
 "%TOOLS%\uv.exe" run --frozen --no-dev --no-sync mmm app %* || goto :failed
