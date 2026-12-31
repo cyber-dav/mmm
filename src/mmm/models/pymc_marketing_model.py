@@ -194,6 +194,20 @@ class PyMCMarketingMMM(BaseMMM):
         share = saturate(self.config.saturation, scaled, kappa, slope)
         return np.asarray(posterior["beta"][:, None, :] * share * self._sales_scale(), dtype=float)
 
+    def carryover_draws(self) -> Array:
+        """Share of the effect that arrives in each period, as draws × channels × periods."""
+        posterior, window = self._parameters(), self.config.adstock_window
+        out = np.empty((len(posterior["beta"]), len(self.channels), window))
+        for j, channel in enumerate(self.config.channels):
+            for i in range(len(out)):
+                if channel.adstock == "weibull":
+                    out[i, j] = weibull_weights(
+                        posterior["lam"][i, j], posterior["k"][i, j], window
+                    )
+                else:
+                    out[i, j] = geometric_weights(posterior["alpha"][i, j], window)
+        return out
+
     def contributions(self, level: float = LEVEL) -> pd.DataFrame:
         """Sales attributed to each channel and to the baseline in training."""
         by_channel = self.media_draws().sum(axis=1)
