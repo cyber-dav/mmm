@@ -14,6 +14,13 @@ def test_default_config_loads() -> None:
     assert load_config(DEFAULT).client == "ejemplo"
 
 
+def test_retired_options_do_not_break_old_analyses() -> None:
+    old = {"client": "a", "channels": [{"name": "a"}], "zones_by_hand": False, "zone_evidence": []}
+    assert ClientConfig.model_validate(old).client == "a"
+    with pytest.raises(ValidationError):
+        ClientConfig.model_validate(old | {"zones_by_hand": True})
+
+
 @pytest.mark.parametrize(
     "extra",
     [

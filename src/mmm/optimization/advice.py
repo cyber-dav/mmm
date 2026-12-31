@@ -23,6 +23,7 @@ from mmm.runs import Run
 
 Action = Literal["subir", "bajar", "mantener", "probar"]
 Certainty = Literal["clara", "probable", "dudosa"]
+ZoneSays = Literal["cambia", "coincide"]
 # Changes smaller than this share of the usual spend are not worth making.
 SMALL = 0.05
 # Largest change of a channel in the first step, so that a mistake costs little.
@@ -47,6 +48,8 @@ class ChannelAdvice:
             or ``dudoso``. None if the margin is not known.
         weak: Whether the data are not enough to measure the channel.
         held: Whether it is a channel that is not raised without an experiment.
+        zones: Whether comparing zones changed ``pays`` or says the same. None if it adds
+            nothing.
     """
 
     channel: str
@@ -59,6 +62,7 @@ class ChannelAdvice:
     pays: str | None = None
     weak: bool = False
     held: bool = False
+    zones: ZoneSays | None = None
 
 
 @dataclass(frozen=True)
@@ -96,9 +100,17 @@ def advice(run: Run, model: BaseMMM) -> Advice:
     tested = {experiment.channel for experiment in config.experiments}
     weak, held = set(weak_channels(model)) - tested, unproven(config)
     pays, ways = None, run.ways(model)
+    zones: dict[str, ZoneSays] = {}
     if config.margin is not None:
-        found = next_euro(ways, config.margin)
+        ranges = run.zone_ranges()
+        alone, found = (next_euro(ways, config.margin, known) for known in (None, ranges))
         pays = dict(zip(found["canal"], found["resultado"], strict=True))
+        zones = _zones_say(
+            dict(zip(alone["canal"], alone["resultado"], strict=True)),
+            pays,
+            ranges,
+            break_even(config.margin),
+        )
     given = build_advice(
         optimize(model, float(usual.sum()), held=held, fixed=weak),
         pooled([way.roas_draws()[1] for way in ways]),
@@ -109,6 +121,7 @@ def advice(run: Run, model: BaseMMM) -> Advice:
         pays,
         None if config.margin is None else break_even(config.margin),
         model.training_spend().max().to_numpy(dtype=float),
+        zones,
     )
     tests = plan_experiments(model)
     tests = tests[~tests["canal"].isin(tested)]
@@ -133,6 +146,7 @@ def build_advice(
     pays: Mapping[str, str] | None = None,
     needed: float | None = None,
     highest: Array | None = None,
+    zones: Mapping[str, ZoneSays] | None = None,
 ) -> Advice:
     """Turn the best plan into steps.
 
@@ -147,6 +161,7 @@ def build_advice(
         pays: Whether the next euro of each channel earns money, if the margin is known.
         needed: Sales that a euro must bring to pay for itself, if the margin is known.
         highest: Highest spend seen in each channel, never exceeded.
+        zones: What comparing zones added to ``pays``.
     """
     rows = plan.channels.set_index("canal").loc[names]
     usual = rows["gasto_actual"].to_numpy(dtype=float)
@@ -194,6 +209,7 @@ def build_advice(
                 None if pays is None else pays[name],
                 name in weak,
                 name in held,
+                (zones or {}).get(name),
             )
         )
     width = [
@@ -202,6 +218,22 @@ def build_advice(
     ]
     test = names[int(np.argmax(width))] if any(width) else None
     return Advice([], channels, test, break_even=needed)
+
+
+def _zones_say(
+    alone: Mapping[str, str],
+    both: Mapping[str, str],
+    ranges: Mapping[str, tuple[float, float]],
+    needed: float,
+) -> dict[str, ZoneSays]:
+    """What comparing zones added to the reading of the calculation alone."""
+    said: dict[str, ZoneSays] = {}
+    for name, (_, high) in ranges.items():
+        if both.get(name) != alone.get(name):
+            said[name] = "cambia"
+        elif both.get(name) == LOSES and high < needed:
+            said[name] = "coincide"
+    return said
 
 
 def _swap(change: Array, usual: Array, marginal: Array) -> tuple[Array, Array, Array]:

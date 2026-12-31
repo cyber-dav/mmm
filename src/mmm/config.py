@@ -2,7 +2,7 @@
 
 import datetime as dt
 from pathlib import Path
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -157,6 +157,10 @@ class BrandConfig(StrictModel):
     logo: str | None = None
 
 
+# Options of earlier versions, which every saved analysis carries.
+RETIRED = ("zones_by_hand", "zone_evidence")
+
+
 class ClientConfig(StrictModel):
     """Everything that changes from one client to another."""
 
@@ -198,6 +202,15 @@ class ClientConfig(StrictModel):
     experiments: list[ExperimentConfig] = []
     review: ReviewConfig = ReviewConfig()
     brand: BrandConfig = BrandConfig()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired(cls, data: Any) -> Any:
+        """Open analyses saved with options that no longer exist and were always off."""
+        if not isinstance(data, dict):
+            return data
+        off = {name for name in RETIRED if name in data and not data[name]}
+        return {key: value for key, value in data.items() if key not in off}
 
     @model_validator(mode="after")
     def _consistent_names(self) -> Self:

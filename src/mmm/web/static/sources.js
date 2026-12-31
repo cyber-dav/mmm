@@ -30,7 +30,7 @@ export function morePart(state, draw) {
   const zones = Object.entries(state.form.sources).map(([platform, source]) => h("div", { className: "stack" }, h("p", {}, `Gasto por zona en ${PLATFORMS[platform]}`), h("p", { className: "soft small" }, "El mismo informe, con la columna de región añadida. No se suma al gasto normal."),
     source.regions.map((part, i) => h("p", {}, part.original, " ", h("button", { className: "link", type: "button", onclick: () => { source.regions.splice(i, 1); save(state); draw(); } }, "Quitar"))),
     picker(state, `regions-${platform}`, null, "Arrastra aquí el informe por región", FILES, draw)));
-  return card(h("div", {}, h("h2", {}, "Datos que ayudan a acertar más"), h("p", { className: "soft" }, `Todos son opcionales.${ready ? ` Has añadido ${ready}.` : ""} Los dos primeros sirven para preparar pruebas.`)), h("div", { className: "folds" }, parts, zones.length ? h("details", {}, h("summary", {}, icon("plus"), "Gasto por zona de Meta y Google"), h("div", { className: "pair" }, zones)) : null));
+  return card(h("div", {}, h("h2", {}, "Datos que ayudan a acertar más"), h("p", { className: "soft" }, `Todos son opcionales.${ready ? ` Has añadido ${ready}.` : ""} Los dos primeros sirven para preparar pruebas y afinar los consejos.`)), h("div", { className: "folds" }, parts, zones.length ? h("details", {}, h("summary", {}, icon("plus"), "Gasto por zona de Meta y Google"), h("div", { className: "pair" }, zones)) : null));
 }
 
 function columns(state, kind, extra, draw) {

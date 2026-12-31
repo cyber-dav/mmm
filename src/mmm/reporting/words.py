@@ -7,6 +7,7 @@ from typing import Any
 from mmm.config import ClientConfig
 from mmm.optimization.advice import FIRST_STEP, Advice, ChannelAdvice
 from mmm.optimization.experiments import ERROR
+from mmm.optimization.profit import LOSES
 from mmm.reporting.formats import channel_name, money, number, percent
 
 DESIGNS = {
@@ -76,6 +77,11 @@ def phrases(config: ClientConfig, c: ChannelAdvice, needed: float | None) -> Phr
                 "No sabemos cuánto vende, pero casi seguro que lo último que gastas no llega a "
                 "pagar lo que cuesta"
             )
+        elif c.action == "bajar" and c.zones == "cambia":
+            certainty = (
+                "Seguridad buena: lo dicen las ventas por zona. En nuestros ensayos con tiendas "
+                "inventadas acertaron los 16 avisos de este tipo"
+            )
         elif c.action == "bajar":
             certainty = (
                 "Seguridad buena: en nuestros ensayos con tiendas inventadas, este aviso acertó "
@@ -88,10 +94,21 @@ def phrases(config: ClientConfig, c: ChannelAdvice, needed: float | None) -> Phr
     low, high = (number(x, 1) for x in c.next_euro)
     why = f"Según el cálculo, un {coin(config)} más traería entre {low} y {high} en ventas."
     if c.pays is not None and needed is not None:
-        why += (
-            f" Con tu margen hacen falta {number(needed, 1)} para no perder, así que "
-            f"{PAYS[c.pays]}, según el modelo."
-        )
+        why += f" Con tu margen hacen falta {number(needed, 1)} para no perder"
+        if c.zones == "cambia" and c.pays == LOSES:
+            why += (
+                ". Eso solo no lo aclara, pero al comparar unas zonas con otras sale que "
+                "pierde dinero."
+            )
+        elif c.zones == "cambia":
+            why += (
+                ". Parece que gana dinero, pero la comparación entre zonas no lo confirma: "
+                "no está claro."
+            )
+        else:
+            why += f", así que {PAYS[c.pays]}, según el modelo."
+            if c.zones == "coincide":
+                why += " Al comparar unas zonas con otras sale lo mismo."
     return Phrases(title, how, certainty, why)
 
 

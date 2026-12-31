@@ -105,6 +105,7 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 
 - Google de marca no puede subir de lo habitual sin un experimento de ese canal.
 - **Margen:** con `margin`, el siguiente euro compensa si vende más de 1/margen. Se dice «gana» o «pierde» solo con un 90 % de probabilidad.
+- **Lectura por zonas:** si hay ventas y gasto por zona, se comparan unas con otras (`evaluation/zone_panel.py`). Solo puede volver el consejo más prudente: quita un «gana» que las zonas no confirman y aclara como «pierde» un caso dudoso. Su rango no se enseña como ROAS, porque sale alto cuando la plataforma reparte el gasto sola.
 - **Consejo por canal:** bajar solo si casi seguro que pierde dinero, o si el reparto lo aconseja con claridad. Subir es siempre una prueba de cuatro semanas, salvo con un experimento. Cada paso mueve como mucho un 20 %. Un canal que no se puede medir nunca sube.
 - **Experimento recomendado:** se simula cada prueba con cada resultado posible y se elige la que más estrecha el rango del siguiente euro, multiplicado por el gasto del canal. Supone un error de medida del 20 % de lo que vende el canal.
 
@@ -152,4 +153,4 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - Canales que suben y bajan siempre juntos no se pueden separar sin experimentos.
 - El cálculo general no recoge que un canal ayude a otro, por ejemplo que YouTube aumente las búsquedas en Google.
 - Un canal con muy pocas ventas atribuibles, alrededor del 1 o 2 % del total, no se puede medir bien: el resultado depende sobre todo del supuesto de partida.
-- El modelo no se calcula por zonas. Las ventas por zona sirven para preparar y medir pruebas.
+- El modelo no se calcula por zonas. Las ventas por zona sirven para preparar y medir pruebas, y para hacer más prudentes los consejos.
