@@ -53,18 +53,20 @@ export function mixPart(data) {
   return out;
 }
 
-const NEWNESS = { mas_nuevos: "Trae más clientes nuevos que la media", menos_nuevos: "Trae menos clientes nuevos que la media", dudoso: "Parecido a la media, o no se puede distinguir" };
+const NEWNESS = { mas_nuevos: "Trae más clientes nuevos que la media", menos_nuevos: "Trae menos clientes nuevos que la media", dudoso: "No se distingue de la media" };
 
 // Channels that bring people who had never bought.
 export function newcomersPart(data) {
   const { customers } = data.shop;
   if (!customers) return null;
   const cash = (value) => money(value, data.currency);
-  const rows = customers.channels.map((row) => ({ ...row, c: data.channels.find((c) => c.channel === row.canal) })).filter((row) => row.c);
+  const all = customers.channels.map((row) => ({ ...row, c: data.channels.find((c) => c.channel === row.canal) })).filter((row) => row.c);
+  const [rows, unclear] = [all.filter((row) => row.fiable), all.filter((row) => !row.fiable)];
   const limit = reach(rows.map((row) => ({ high: row.parte_nuevos_maximo })), customers.new_share);
   return card(h("div", {}, h("h2", {}, "Qué canales traen clientes nuevos"), h("p", { className: "soft" }, `Es un segundo cálculo que solo cuenta las primeras compras. En toda la tienda, ${percent(customers.new_share)} de las ventas son a clientes nuevos: es la línea blanca.`)),
-    h("div", { className: "advices" }, rows.map((row) => h("div", { className: "line-up" }, h("span", { className: "who" }, named(row.c)), h("div", {}, h("p", {}, row.medible ? NEWNESS[row.resultado] : "Vende tan poco a clientes nuevos que no se puede medir"), row.coste_cliente && row.medible ? h("p", { className: "soft small" }, `Cada cliente nuevo cuesta entre ${cash(row.coste_cliente_minimo)} y ${cash(row.coste_cliente_maximo)}`) : null),
+    h("div", { className: "advices" }, rows.map((row) => h("div", { className: "line-up" }, h("span", { className: "who" }, named(row.c)), h("div", {}, h("p", {}, NEWNESS[row.resultado]), row.coste_cliente ? h("p", { className: "soft small" }, `Cada cliente nuevo cuesta entre ${cash(row.coste_cliente_minimo)} y ${cash(row.coste_cliente_maximo)}`) : null),
       h("div", {}, track({ low: row.parte_nuevos_minimo, mid: row.parte_nuevos, high: row.parte_nuevos_maximo }, limit, row.c.slot, customers.new_share), h("p", {}, span(row.parte_nuevos_minimo, row.parte_nuevos_maximo, percent)))))),
+    unclear.length ? h("p", { className: "soft" }, `${unclear.map((row) => row.c.name).join(" y ")}: no se puede medir con estos datos.`) : null,
     h("p", { className: "soft small" }, "Un canal que parece caro puede compensar si trae gente nueva que luego repite. El consejo del Resumen no tiene en cuenta esas compras futuras."));
 }
 
@@ -73,7 +75,7 @@ export function profitPart(data) {
   const { profit, observed } = data.shop;
   if (!profit) return null;
   const cash = (value) => money(value, data.currency);
-  const text = data.margin !== null ? `Con el margen del ${percent(data.margin)} que indicaste.` : `Con el margen del ${percent(observed.margin)} que sale de los costes de tus productos.`;
+  const text = data.margin !== null ? `Con el margen del ${percent(data.margin)} que indicaste.` : `Con el margen de cada ${data.unit} que sale de los costes de tus productos, sin contar envíos ni comisiones de pago.`;
   const odd = observed?.reliable && data.margin !== null && Math.abs(observed.margin - data.margin) > 0.05;
   return card(h("div", {}, h("h2", {}, "Qué dejó cada canal"), h("p", { className: "soft" }, `Lo que vendió por el margen, menos lo que costaron los anuncios, en todo el periodo. ${text}`)),
     odd ? notice("warn", `De los costes de tus productos sale un margen del ${percent(observed.margin)}`, h("p", {}, "No incluye el envío ni las comisiones de pago, así que es normal que sea algo mayor que el que pusiste. Si la diferencia es grande, revísalo en Preguntas.")) : null,

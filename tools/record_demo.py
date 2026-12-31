@@ -73,7 +73,7 @@ def files(last: int | None = None, plan: dict[str, float] | None = None) -> dict
     size = len(table)
     if plan:
         after = table.index >= size - LATER
-        truth = generate("base", 42).roas
+        truth = generate("base", 42).marginal_roas
         for name, amount in plan.items():
             new = amount * random.normal(1, 0.03, LATER)
             old = table.loc[after, f"{name}_gasto"]

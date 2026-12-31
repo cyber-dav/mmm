@@ -437,4 +437,5 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 **Límites**
 - El Seguimiento dice si las ventas entran en lo esperado, no que el plan sea la causa. Avisa cuando el cambio es demasiado pequeño para verse.
 - El rango del gasto real y el del plan suponen que todo lo demás sigue igual.
+- `notebooks/tracking_trial.py`: 12 tiendas inventadas y dos fechas cada una, 24 casos sin cambios de plan. En 23 las ventas entran en el rango total (el rango promete 90 %) y en 1 avisa sin motivo. No mide cuántas veces detectaría un plan que de verdad funciona mal.
 - Las conexiones y los archivos nuevos siguen sin probarse con cuentas y archivos reales.

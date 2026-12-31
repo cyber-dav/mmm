@@ -13,7 +13,7 @@ const { fetch, location } = await (async () => {
     { id: `${MARK[kind]}-0`, created: data.runs[kind].created, draft: kind === "quick" })) });
   const marked = (form) => {
     const { name, color, margin, ...rest } = form;
-    return JSON.stringify(rest);
+    return JSON.stringify(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
   };
   const start = () => {
     const shop = finished();
@@ -235,7 +235,8 @@ const { fetch, location } = await (async () => {
     } else if (kind.startsWith("more-")) {
       (form.sources[kind.slice(5)].more ??= []).push({ file: "parte", original: "segunda parte.csv" });
     } else if (kind.startsWith("extra-")) {
-      form.extras[kind.slice(6)] = copy(data.form.extras[kind.slice(6)]) ?? invent(kind.slice(6));
+      const known = data.form.extras[kind.slice(6)];
+      form.extras[kind.slice(6)] = known ? copy(known) : invent(kind.slice(6));
     } else if (kind.startsWith("part-")) {
       form.extras[kind.slice(5)].more.push({ file: "parte", original: "segunda parte.csv" });
     } else if (kind.startsWith("regions-")) {

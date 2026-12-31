@@ -22,7 +22,8 @@ def shop_facts(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
     dataset, config = run.dataset(), run.config()
     table = dataset.table
     found = observed_margin(table)
-    margin = config.margin or (found.margin if found and found.reliable else None)
+    # A margin that the client gave already leaves out shipping and payment fees.
+    margin = config.margin or (found.by_period if found and found.reliable else None)
     total = total_run(run)
     return {
         "mix": _monthly(
@@ -32,7 +33,7 @@ def shop_facts(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         "observed": {"margin": found.margin, "covered": found.covered, "reliable": found.reliable}
         if found
         else None,
-        "profit": channel_profit(model, margin).to_dict("records") if margin else None,
+        "profit": channel_profit(model, margin).to_dict("records") if margin is not None else None,
         "customers": _customers(run),
         "promotions": _promotions(run),
         "zones": run.read_json(ZONE_PANEL) if (run.folder / ZONE_PANEL).is_file() else None,
@@ -73,13 +74,10 @@ def _places(sales: pd.DataFrame | None) -> list[dict[str, Any]]:
 
 
 def _customers(run: Run) -> dict[str, Any] | None:
-    """Second calculation, counting only new customers, if it passed its checks."""
+    """Second calculation, counting only new customers."""
     if not (run.folder / CUSTOMERS).is_file():
         return None
-    reading = dict(run.read_json(CUSTOMERS))
-    if any(check["status"] == "fallo" for check in reading["checks"]):
-        return None
-    return reading
+    return dict(run.read_json(CUSTOMERS))
 
 
 def _promotions(run: Run) -> list[dict[str, Any]]:

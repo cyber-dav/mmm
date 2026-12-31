@@ -194,6 +194,7 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
                     row.get("coste_cliente_maximo"),
                 ]
                 for row in shop["customers"]["channels"]
+                if row["fiable"]
             ],
             [None, SHARE, SHARE, MONEY, MONEY],
         )
