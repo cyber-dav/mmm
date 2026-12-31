@@ -12,7 +12,7 @@ const { fetch, location } = await (async () => {
   const finished = () => ({ form: copy(data.form), logo: false, job: null, runs: ["full", "quick"].map((kind) => (
     { id: `${MARK[kind]}-0`, created: data.runs[kind].created, draft: kind === "quick" })) });
   const marked = (form) => {
-    const { name, color, ...rest } = form;
+    const { name, color, margin, ...rest } = form;
     return JSON.stringify(rest);
   };
   const start = () => {
@@ -27,6 +27,9 @@ const { fetch, location } = await (async () => {
     ? await Promise.race([new Promise((done) => hot.ready(done)), new Promise((done) => setTimeout(done, 1000))])
     : hot?.data;
   const memory = kept?.shops ? kept : start();
+  // What was kept may come from a version with fewer questions.
+  const later = { channels: [], answers: {}, margin: null, experiments: [] };
+  for (const shop of Object.values(memory.shops)) shop.form = { ...copy(later), ...shop.form };
   hot?.snapshot?.(() => memory);
 
   // Addresses stay inside the page: the one of an artifact cannot hold them.
@@ -79,7 +82,7 @@ const { fetch, location } = await (async () => {
     return `${String(Math.abs(rounded)).replace(/\B(?=(\d{3})+$)/g, ".").replace(/^/, rounded < 0 ? "-" : "")} €`;
   }
 
-  function compare(plan, usual) {
+  function compare(plan, usual, held = []) {
     const total = new Float64Array(count);
     const channels = curve.channels.map((name, j) => {
       const [after, before] = [sales(j, plan[j]), sales(j, usual[j])];
@@ -101,6 +104,7 @@ const { fetch, location } = await (async () => {
     }
     const beyond = curve.channels.filter((_, j) => plan[j] > curve.highest[j]);
     if (beyond.length) reasons.push(`Gasto nunca visto en ${beyond.join(", ")}: el resultado es una suposición`);
+    if (held.length) reasons.push(`${held.map((name) => NAMES[name]).join(", ")} no sube de lo habitual: el modelo suele darle ventas que habrían llegado igual. Hace falta un experimento para subirlo`);
     const google = (values) => sum(values.filter((_, j) => curve.channels[j].startsWith("google")));
     if (google(plan) > google(usual) * 1.01) {
       reasons.push("El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de más. Compáralo con el cálculo propio de Google antes de mover dinero");
@@ -118,10 +122,17 @@ const { fetch, location } = await (async () => {
     if (checked(budget) === null) throw new Problem("Escribe el presupuesto");
     if (budget <= 0) throw new Problem("El presupuesto debe ser mayor que cero");
     const usual = curve.usual.map((value) => value * budget / sum(curve.usual));
+    const held = [];
     const low = [];
     const high = [];
     curve.channels.forEach((name, j) => {
-      const [least, most] = (limits[name] ?? [null, null]).map(checked);
+      let [least, most] = (limits[name] ?? [null, null]).map(checked);
+      // Brand search does not get more than usual without a test of it.
+      if (name === "google_marca" && least === null && most === null) {
+        most = usual[j];
+        least = Math.min(usual[j] * 0.5, most, curve.highest[j]);
+        held.push(name);
+      }
       let top = Math.min(usual[j] * 1.5, curve.highest[j]);
       let bottom = Math.min(usual[j] * 0.5, top);
       if (most !== null) [top, bottom] = [most, Math.min(bottom, most)];
@@ -138,7 +149,7 @@ const { fetch, location } = await (async () => {
       throw new Problem(`Con los máximos solo se pueden colocar ${Math.round(sum(high))} de ${Math.round(budget)} por periodo. Sin un máximo indicado, el tope es el mayor gasto visto en el histórico`);
     }
     const free = budget - sum(low);
-    if (free <= budget * 1e-9) return compare(low, usual);
+    if (free <= budget * 1e-9) return compare(low, usual, held);
     const STEPS = 400;
     const step = free / STEPS;
     const room = high.map((value, j) => value - low[j]);
@@ -169,7 +180,7 @@ const { fetch, location } = await (async () => {
     plan.map((value, j) => [value - high[j], j]).sort((a, b) => a[0] - b[0]).forEach(([, j]) => {
       plan[j] += Math.min(budget - sum(plan), high[j] - plan[j]);
     });
-    return compare(plan, usual);
+    return compare(plan, usual, held);
   }
 
   function whatIf({ plan }) {
@@ -185,7 +196,7 @@ const { fetch, location } = await (async () => {
   const plain = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const blank = (client, name, country, currency) => ({ form: { client, name, color: "#257de0", country, currency,
-    frequency: "weekly", sales: null, sources: {}, commercial_dates: [], channels: [], answers: {} }, logo: false, checked: null, job: null, runs: [] });
+    frequency: "weekly", sales: null, sources: {}, commercial_dates: [], channels: [], answers: {}, margin: null, experiments: [] }, logo: false, checked: null, job: null, runs: [] });
 
   function create({ name, country, currency, channels }) {
     const client = plain(name);
@@ -222,6 +233,20 @@ const { fetch, location } = await (async () => {
     return show(client);
   }
 
+  // The channels that the model tells apart, with their names.
+  const DETAIL = { "Google genérico": "google_generica", "Google de marca": "google_marca" };
+  function measured(form) {
+    const names = {};
+    for (const role of spent(form)) names[identifier(role.name)] = role.name;
+    for (const [platform, source] of Object.entries(form.sources)) {
+      const rules = source.rules.filter((rule) => rule.contains.trim() && rule.name.trim());
+      const split = rules.some((rule) => DETAIL[rule.name]);
+      if (split) names.google_generica = "Google genérico"; else names[platform] = label(platform);
+      for (const rule of rules) names[DETAIL[rule.name] ?? identifier(rule.name)] = rule.name;
+    }
+    return names;
+  }
+
   // Google counts as one channel, however its campaigns are split.
   const family = (name) => (name.startsWith("google") ? "google_ads" : name);
   const fed = (form) => Object.entries(form.sources).flatMap(([platform, source]) => (
@@ -251,7 +276,7 @@ const { fetch, location } = await (async () => {
     if (!shop) throw new Problem(`No existe el cliente «${client}»`);
     advance(shop);
     const google = shop.form.sources.google_ads;
-    return copy({ form: shop.form, suggested: google && !google.rules.length ? data.suggested : [], has_logo: shop.logo,
+    return copy({ form: shop.form, suggested: google && !google.rules.length ? data.suggested : [], measured: measured(shop.form), has_logo: shop.logo,
       checked: shop.checked === marked(shop.form), job: shop.job, runs: shop.runs });
   }
 
@@ -281,6 +306,15 @@ const { fetch, location } = await (async () => {
         throw new Problem(`Indica de qué día a qué día hubo ${text}, en el paso Preguntas`);
       }
       if (given?.value === "si" && given.periods.some((p) => p.end < p.start)) throw new Problem("Una de las fechas acaba antes de empezar. Revisa el paso Preguntas");
+    }
+    for (const test of form.experiments) {
+      const name = measured(form)[test.channel];
+      if (!name) throw new Problem("Elige el canal de cada prueba, en el paso Preguntas");
+      const { weeks, share, usual_spend: usual, test_spend: spend, low, high } = test;
+      if ([weeks, share, usual, spend, low, high].some((value) => value === null)) throw new Problem(`Faltan datos de la prueba de ${name}, en el paso Preguntas`);
+      if (usual === spend) throw new Problem(`En la prueba de ${name} el gasto no cambió, así que no mide nada`);
+      if (low >= high) throw new Problem(`En la prueba de ${name}, el valor más bajo de las ventas debe ser menor que el más alto. Si es una bajada, los dos llevan el signo menos`);
+      if ((low + high) * (spend - usual) <= 0) throw new Problem(`En la prueba de ${name}, gasto y ventas van en sentido contrario o no hubo efecto. El cálculo no puede usarla. Si bajó el gasto, escribe las ventas con signo menos`);
     }
     for (const date of form.commercial_dates) {
       if (!date.name.trim()) throw new Problem("Pon un nombre que empiece por una letra a cada fecha fuerte");

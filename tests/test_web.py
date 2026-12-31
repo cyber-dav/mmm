@@ -224,6 +224,40 @@ def test_answers_warn_and_reach_the_calculation(web: TestClient, tmp_path: Path)
     assert "llevan IVA" in (folder / "metadata.json").read_text(encoding="utf-8")
 
 
+def test_margin_and_experiments_reach_the_configuration(web: TestClient, tmp_path: Path) -> None:
+    client = new(web)
+    path = f"/api/clients/{client}"
+    state = upload(web, client, "sales", sales()).json()
+    form = state["form"]
+    assert state["measured"]["tiktok"] == "TikTok"
+    test = {
+        "channel": "tiktok", "weeks": 4, "share": 50, "usual_spend": 4000, "test_spend": 0,
+        "low": -9000, "high": -3000, "level": "90",
+    }  # fmt: skip
+    form |= {"margin": 0.4, "experiments": [test]}
+    web.put(path, json=form)
+    assert web.post(f"{path}/check").json()["ok"]
+    config = load_config(tmp_path / "config" / "clients" / f"{client}.yaml")
+    assert config.margin == 0.4
+    (measured,) = config.experiments
+    # The zones are half of the shop, so four weeks there are two of the whole shop.
+    assert (measured.spend, measured.spend_change, measured.sales_change) == (2000, -2000, -3000)
+    assert measured.sales_error == pytest.approx(3000 / 1.645 / 2)
+
+    form["margin"] = 0.3  # it does not change the calculation, so there is nothing to check
+    assert web.put(path, json=form).json()["checked"]
+    for wrong, message in (
+        ({"channel": ""}, "Elige el canal"),
+        ({"weeks": None}, "Faltan datos"),
+        ({"test_spend": 4000}, "el gasto no cambió"),
+        ({"low": 3000, "high": 9000}, "signo menos"),
+        ({"low": -3000, "high": -9000}, "debe ser menor"),
+    ):
+        form["experiments"] = [test | wrong]
+        web.put(path, json=form)
+        assert message in web.post(f"{path}/check").json()["error"]
+
+
 def test_report_in_parts(web: TestClient) -> None:
     client = new(web)
     path = f"/api/clients/{client}"

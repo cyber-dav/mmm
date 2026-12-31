@@ -25,7 +25,7 @@ from mmm.ingest.build import Dataset
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
-from mmm.web.forms import ClientForm, FormError, PartForm, events, suggest_rules, tidy
+from mmm.web.forms import ClientForm, FormError, PartForm, channels_of, events, suggest_rules, tidy
 from mmm.web.jobs import CANCEL, read_job, start_job
 from mmm.web.workspace import Workspace, fingerprint, readable
 
@@ -136,6 +136,7 @@ class Api:
         return {
             "form": form.model_dump(mode="json", exclude={"checked", "logo"}),
             "suggested": self._suggested(form),
+            "measured": {name: channel_name(name) for name in channels_of(form)},
             "has_logo": form.logo is not None,
             "checked": form.checked == fingerprint(form),
             "job": read_job(self.space.runs / client),

@@ -209,7 +209,7 @@ async function client(id, tab, extra) {
 // Data
 
 function save(state) {
-  saving = saving.then(() => api("PUT", base(state), state.form)).catch(complain);
+  saving = saving.then(async () => { state.measured = (await api("PUT", base(state), state.form)).measured; }).catch(complain);
   return saving;
 }
 
@@ -410,6 +410,41 @@ function clientPart(state, draw) {
     picker(state, "logo", state.has_logo ? "Logo guardado" : null, "Logo del cliente, en PNG o JPG. Es opcional.", ".png,.jpg,.jpeg", draw));
 }
 
+function marginPart(state) {
+  const { form } = state;
+  const answer = h("p", { className: "soft small", "aria-live": "polite" });
+  const tell = () => {
+    answer.textContent = form.margin ? `Cada ${form.currency} en anuncios tiene que traer ${(1 / form.margin).toLocaleString("es", { maximumFractionDigits: 1 })} en ventas para no perder dinero.` : "Si no lo sabes, déjalo vacío. El informe no dirá si un canal gana o pierde dinero.";
+  };
+  tell();
+  return card(h("div", {}, h("h2", {}, "Margen de la tienda"), h("p", { className: "soft" }, "De cada 100 de venta, cuánto queda después de pagar el producto, el envío y las comisiones, y antes de pagar la publicidad.")),
+    h("div", { className: "fields" }, field("Quedan, de cada 100", h("input", { type: "number", min: 1, max: 100, step: "any", placeholder: "40", value: form.margin ? Math.round(form.margin * 1000) / 10 : "",
+      onchange: (e) => {
+        const value = amount(e.target.value);
+        if (value !== null && !(value > 0 && value <= 100)) { e.target.value = ""; form.margin = null; answer.textContent = "Escribe un número entre 1 y 100."; } else { form.margin = value === null ? null : value / 100; tell(); }
+        save(state);
+      } }))), answer);
+}
+
+function testsPart(state, draw) {
+  const tests = state.form.experiments;
+  const change = (action) => () => { action(); save(state); draw(); };
+  const number = (test, key, text) => field(text, h("input", { type: "number", step: "any", value: test[key] ?? "",
+    onchange: (e) => { test[key] = amount(e.target.value); save(state); } }));
+  const { currency } = state.form;
+  return card(h("div", {}, h("h2", {}, "Pruebas hechas con un canal"),
+    h("p", { className: "soft" }, "Es lo que más afina el ROAS. Sirve si apagaste, bajaste o subiste un canal en unas zonas, lo dejaste igual en otras y comparaste las ventas. También valen los estudios de incrementalidad de Meta o Google.")),
+    tests.map((test, i) => h("div", { className: "date stack" },
+      h("div", { className: "fields" }, field("Canal", select({ "": "Elige uno", ...state.measured }, test.channel, (v) => { test.channel = v; save(state); })),
+        number(test, "weeks", "Semanas que duró"), number(test, "share", "Qué % de las ventas de la tienda son de esas zonas (100 si fue en todas)")),
+      h("div", { className: "fields" }, number(test, "usual_spend", `Gasto que habría tocado sin la prueba, en ${currency}`), number(test, "test_spend", `Gasto real en la prueba, en ${currency}`)),
+      h("div", { className: "fields" }, number(test, "low", `Cambio en ventas: valor más bajo, en ${currency}`), number(test, "high", `Cambio en ventas: valor más alto, en ${currency}`),
+        field("Seguridad de ese rango", select({ 80: "80 %", 90: "90 %", 95: "95 %" }, test.level, (v) => { test.level = v; save(state); }))),
+      h("p", { className: "soft small" }, "Pon los totales de toda la prueba y solo de las zonas donde cambiaste el gasto. Si bajaste el gasto, las ventas llevan el signo menos."),
+      h("div", {}, h("button", { type: "button", onclick: change(() => tests.splice(i, 1)) }, "Quitar prueba")))),
+    h("div", {}, h("button", { type: "button", onclick: change(() => tests.push({ channel: "", weeks: null, share: null, usual_spend: null, test_spend: null, low: null, high: null, level: "90" })) }, "Añadir prueba")));
+}
+
 function progress({ form, checked }) {
   return {
     canales: form.channels.length > 0,
@@ -447,7 +482,7 @@ async function dataPage(state, body, wanted) {
       archivos: () => [salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
         .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), channelsPart(state)],
       preguntas: () => [card(h("div", {}, h("h2", {}, "Lo que no cuentan los archivos"), h("p", { className: "soft" }, "Son los motivos más habituales de un resultado equivocado. Si no sabes algo, dilo: es mejor que adivinar.")),
-        Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw)],
+        Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw), marginPart(state), testsPart(state, draw)],
       revisar: () => [result],
     })[step]().filter(Boolean));
   };
@@ -461,7 +496,7 @@ async function dataPage(state, body, wanted) {
       state.checked = found.ok;
       showCheck(state, result, found);
     } catch (error) {
-      const at = names.find((name) => error.message.includes(`paso ${STEPS[name]}`)) ?? (/fecha fuerte|fechas fuertes|día de «|antes de empezar/.test(error.message) ? "preguntas" : "archivos");
+      const at = names.find((name) => error.message.includes(`paso ${STEPS[name]}`)) ?? (/fecha fuerte|fechas fuertes|día de «|antes de empezar|la prueba de /.test(error.message) ? "preguntas" : "archivos");
       result.replaceChildren(notice("bad", "Hay algo que corregir", h("p", {}, error.message), h("a", { className: "button", href: address(at) }, `Ir a ${STEPS[at]}`)));
     }
     status();

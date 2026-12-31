@@ -16,6 +16,7 @@ from mmm.config import (
     CommercialDateConfig,
     ControlConfig,
     DateRange,
+    ExperimentConfig,
     SourceConfig,
     StrictModel,
 )
@@ -76,6 +77,8 @@ TOPICS: dict[Question, str] = {
 }  # fmt: skip
 # Not search campaigns: they do not wait for somebody to look for the shop.
 NOT_SEARCH = ("youtube", "demand", "video", "display")
+# Half of a range, in standard errors.
+SPREAD = {"80": 1.282, "90": 1.645, "95": 1.96}
 NET_SALES = {"ventas_netas", "net_sales"}
 DATE_WORDS = {"fecha", "dia", "date", "day"}
 SALES_WORDS = {
@@ -138,6 +141,21 @@ class PartForm(StrictModel):
     original: str
 
 
+class ExperimentForm(StrictModel):
+    """Test made with a channel, with the totals of the whole test."""
+
+    channel: str = ""
+    weeks: float | None = Field(default=None, gt=0)
+    # Part of the shop's sales in the zones of the test, in per cent.
+    share: float | None = Field(default=None, gt=0, le=100)
+    usual_spend: float | None = Field(default=None, ge=0)
+    test_spend: float | None = Field(default=None, ge=0)
+    # Sales that the change brought, and how sure that range is.
+    low: float | None = None
+    high: float | None = None
+    level: Literal["80", "90", "95"] = "90"
+
+
 class SourceForm(StrictModel):
     """Export from an advertising platform and how to read it."""
 
@@ -171,6 +189,9 @@ class ClientForm(StrictModel):
     # Channels that the client works with. Empty in clients created before this existed.
     channels: list[str] = Field(default_factory=list)
     answers: dict[Question, AnswerForm] = Field(default_factory=dict)
+    # Share of each sale left before advertising, from 0 to 1.
+    margin: float | None = Field(default=None, gt=0, le=1)
+    experiments: list[ExperimentForm] = Field(default_factory=list)
     checked: str | None = None
 
 
@@ -376,6 +397,46 @@ def _commercial_dates(form: ClientForm, taken: set[str]) -> list[CommercialDateC
     return out
 
 
+def channels_of(form: ClientForm) -> list[str]:
+    """Channels that the model will tell apart."""
+    roles = form.sales.columns if form.sales else []
+    names = [slug(role.name) for role in roles if role.kind == "gasto"]
+    for platform, source in form.sources.items():
+        names += own_channels(platform, source)
+    return [name for name in dict.fromkeys(names) if name]
+
+
+def _experiment(form: ClientForm, test: ExperimentForm, channels: list[str]) -> ExperimentConfig:
+    """Amounts per week or day, for the whole shop, from the totals of a test."""
+    if test.channel not in channels:
+        raise FormError("Elige el canal de cada prueba, en el paso Preguntas")
+    name = channel_name(test.channel)
+    given = (test.weeks, test.share, test.usual_spend, test.test_spend, test.low, test.high)
+    if any(value is None for value in given):
+        raise FormError(f"Faltan datos de la prueba de {name}, en el paso Preguntas")
+    weeks, share, usual, spent, low, high = (float(value or 0) for value in given)
+    if usual == spent:
+        raise FormError(f"En la prueba de {name} el gasto no cambió, así que no mide nada")
+    if low >= high:
+        raise FormError(
+            f"En la prueba de {name}, el valor más bajo de las ventas debe ser menor que el más "
+            "alto. Si es una bajada, los dos llevan el signo menos"
+        )
+    if (low + high) * (spent - usual) <= 0:
+        raise FormError(
+            f"En la prueba de {name}, gasto y ventas van en sentido contrario o no hubo efecto. "
+            "El cálculo no puede usarla. Si bajó el gasto, escribe las ventas con signo menos"
+        )
+    periods = weeks * (1 if form.frequency == "weekly" else 7) * share / 100
+    return ExperimentConfig(
+        channel=test.channel,
+        spend=usual / periods,
+        spend_change=(spent - usual) / periods,
+        sales_change=(low + high) / 2 / periods,
+        sales_error=(high - low) / 2 / SPREAD[test.level] / periods,
+    )
+
+
 def _searched(channels: list[str], google: list[str]) -> BrandSearchConfig:
     """Channels read apart with the brand searches: the Google ones that answer a search."""
     found = [
@@ -487,5 +548,7 @@ def to_config(form: ClientForm) -> ClientConfig:
         sales_decimal=form.sales.decimal,
         sales_date_format=form.sales.date_format,
         sources=sources,
+        margin=form.margin,
+        experiments=[_experiment(form, test, channels) for test in form.experiments],
         brand=BrandConfig(name=form.name, color=form.color, logo=form.logo),
     )

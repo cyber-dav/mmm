@@ -190,8 +190,8 @@ def _reject_spreadsheet(content: bytes) -> None:
 
 def fingerprint(form: ClientForm) -> str:
     """Changes when anything that affects the data or the result changes."""
-    data = form.model_dump(mode="json", exclude={"checked", "name", "color", "logo"})
-    for name in ("commercial_dates", "channels", "answers"):
+    data = form.model_dump(mode="json", exclude={"checked", "name", "color", "logo", "margin"})
+    for name in ("commercial_dates", "channels", "answers", "experiments"):
         if not data[name]:  # clients saved before these fields keep their check
             del data[name]
     for source in data["sources"].values():

@@ -390,3 +390,16 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - Nada de esto se ha probado con un cliente real.
 
 **Pruebas:** 242 de 242 pasan, lentas incluidas. `ruff` y `mypy` sin errores. No se ha probado en Windows.
+
+## Margen y experimentos en la aplicación (2026-12-31)
+
+**Hecho**
+- El paso Preguntas pide el margen de la tienda. Con él, el informe dice cuánto debe vender cada euro para no perder dinero y si cada canal llega. Es opcional y no obliga a repetir la revisión.
+- También admite pruebas hechas con un canal, con los totales de la prueba: semanas, parte de la tienda, gasto que habría tocado, gasto real y rango del cambio en ventas. La aplicación los pasa a cantidades por semana y de toda la tienda, que es lo que pide `ExperimentConfig`.
+- Rechaza una prueba en la que gasto y ventas van en sentido contrario, porque el modelo no puede usarla.
+- El reparto de la versión de prueba tampoco sube Google de marca sin un experimento, igual que `optimize_run`.
+
+**Límites**
+- El paso de unas zonas a toda la tienda supone que el resto responde igual que ellas.
+- Un experimento con Meta mide también las búsquedas de marca que provoca, y el modelo lo asigna todo a su efecto directo.
+- En la versión de prueba, apuntar una prueba no cambia el resultado, porque está grabado.

@@ -94,6 +94,7 @@ def fill(page: Page, client: str, content: dict[str, bytes], split: bool) -> Any
     if not split and "google_ads" in form["sources"]:
         form["sources"]["google_ads"]["rules"] = []
     form["answers"] = ANSWERS
+    form["margin"] = 0.4
     form["commercial_dates"] = DATES
     return page.ask("PUT", path, json=form)
 
