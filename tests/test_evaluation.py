@@ -66,6 +66,12 @@ class FakeModel(BaseMMM):
         factors = np.stack([self._factor(c.name) for c in self.shop.channels], axis=1)
         return np.asarray(factors[:, None, :] * np.stack(truth, axis=1)[None], dtype=float)
 
+    def steady_draws(self, spend: Array) -> Array:
+        raise NotImplementedError
+
+    def training_spend(self) -> pd.DataFrame:
+        raise NotImplementedError
+
     def contributions(self, level: float = 0.9) -> pd.DataFrame:
         total = self.media_draws().mean(axis=0).sum(axis=0)
         names = [c.name for c in self.shop.channels]

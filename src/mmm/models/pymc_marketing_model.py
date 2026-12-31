@@ -119,7 +119,7 @@ class PyMCMarketingMMM(BaseMMM):
         inputs = pd.concat(
             [
                 pd.DataFrame({DATE: pd.to_datetime(data["date"].to_numpy())}),
-                self._training_spend(),
+                self.training_spend(),
                 controls.reset_index(drop=True),
             ],
             axis=1,
@@ -165,8 +165,8 @@ class PyMCMarketingMMM(BaseMMM):
 
     def media_draws(self, spend: pd.DataFrame | None = None) -> Array:
         """Sales caused by each channel under a spend plan (see ``BaseMMM``)."""
-        plan = self._training_spend() if spend is None else spend[self.channels]
-        maxima = self._training_spend().max()
+        plan = self.training_spend() if spend is None else spend[self.channels]
+        maxima = self.training_spend().max()
         posterior = self._parameters()
         window = self.config.adstock_window
         out = np.empty((len(posterior["beta"]), len(plan), len(self.channels)))
@@ -183,6 +183,14 @@ class PyMCMarketingMMM(BaseMMM):
         effect = posterior["beta"][:, None, :] * share
         return np.asarray(effect * self._sales_scale(), dtype=float)
 
+    def steady_draws(self, spend: Array) -> Array:
+        """Sales per period of each channel if its spend stays constant (see ``BaseMMM``)."""
+        scaled = spend[None] / self.training_spend().max().to_numpy()
+        posterior = self._parameters()
+        kappa, slope = posterior["kappa"][:, None, :], posterior["slope"][:, None, :]
+        share = saturate(self.config.saturation, scaled, kappa, slope)
+        return np.asarray(posterior["beta"][:, None, :] * share * self._sales_scale(), dtype=float)
+
     def contributions(self, level: float = LEVEL) -> pd.DataFrame:
         """Sales attributed to each channel and to the baseline in training."""
         by_channel = self.media_draws().sum(axis=1)
@@ -197,7 +205,7 @@ class PyMCMarketingMMM(BaseMMM):
 
     def roas_draws(self, increase: float = 0.01) -> tuple[Array, Array]:
         """Draws of average and marginal ROAS, with one column per channel."""
-        spend = self._training_spend()
+        spend = self.training_spend()
         total = spend.sum().to_numpy()
         now = self.media_draws().sum(axis=1)
         more = self.media_draws(spend * (1 + increase)).sum(axis=1)
@@ -227,18 +235,14 @@ class PyMCMarketingMMM(BaseMMM):
             where the curve is an extrapolation.
         """
         steps = np.linspace(0, 2, 21) if multipliers is None else multipliers
-        spend = self._training_spend()
-        posterior = self._parameters()
+        spend = self.training_spend()
+        amounts = steps[:, None] * spend.mean().to_numpy()
+        sales = self.steady_draws(amounts)
         rows = []
         for j, channel in enumerate(self.channels):
-            amounts = steps * float(spend[channel].mean())
-            scaled = amounts[:, None] / float(spend[channel].max())
-            kappa, slope = posterior["kappa"][:, j], posterior["slope"][:, j]
-            share = saturate(self.config.saturation, scaled, kappa, slope)
-            curves = posterior["beta"][:, j] * share * self._sales_scale()
-            for amount, draws in zip(amounts, curves, strict=True):
+            for i, amount in enumerate(amounts[:, j]):
                 seen = bool(amount <= spend[channel].max())
-                rows.append((channel, float(amount), *interval(draws, level), seen))
+                rows.append((channel, float(amount), *interval(sales[:, i, j], level), seen))
         columns = ["canal", "gasto", "ventas", "minimo", "maximo", "observado"]
         return pd.DataFrame(rows, columns=columns)
 
@@ -247,7 +251,7 @@ class PyMCMarketingMMM(BaseMMM):
         engine = self._fitted()
         folder.mkdir(parents=True, exist_ok=True)
         engine.save(str(folder / "model.nc"))
-        self._training_spend().to_csv(folder / "spend.csv", index=False)
+        self.training_spend().to_csv(folder / "spend.csv", index=False)
         assert self._design is not None
         settings = {
             "config": self.config.model_dump(),
@@ -278,7 +282,8 @@ class PyMCMarketingMMM(BaseMMM):
             raise RuntimeError("El modelo no está ajustado. Ejecuta antes «fit»")
         return self._engine
 
-    def _training_spend(self) -> pd.DataFrame:
+    def training_spend(self) -> pd.DataFrame:
+        """Spend per period seen in training, with one column per channel."""
         self._fitted()
         assert self._spend is not None
         return self._spend

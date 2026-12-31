@@ -59,6 +59,21 @@ class BaseMMM(ABC):
         """
 
     @abstractmethod
+    def steady_draws(self, spend: Array) -> Array:
+        """Sales per period of each channel if its spend stays constant.
+
+        Args:
+            spend: Money per period, with one row per plan and one column per channel.
+
+        Returns:
+            Array of draws, plans and channels.
+        """
+
+    @abstractmethod
+    def training_spend(self) -> pd.DataFrame:
+        """Spend per period seen in training, with one column per channel."""
+
+    @abstractmethod
     def contributions(self, level: float = LEVEL) -> pd.DataFrame:
         """Sales attributed to each channel and to the baseline in training."""
 

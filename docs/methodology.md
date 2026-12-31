@@ -80,6 +80,14 @@ Se cargan en `experiments`, en la configuración del cliente. Cada uno añade al
 
 Un fallo impide dar el resultado por bueno. Los canales nunca pueden salir con efecto negativo: el modelo lo excluye de partida. Los límites de ROAS y de peso son criterio propio y no proceden de una referencia del sector.
 
+### Reparto de presupuesto
+
+- Cada plan se juzga por las ventas por periodo que alcanza cuando se mantiene el tiempo suficiente para que actúe el arrastre. Se maximizan ventas, no beneficio, y el presupuesto total viene dado.
+- Se busca el máximo de la venta media esperada entre todos los repartos de una rejilla de 400 partes. Así no se queda atascado en un máximo local con curvas en forma de S.
+- El plan se compara con repartir el mismo dinero como en las últimas 13 semanas.
+- Sin límites indicados, cada canal puede moverse entre el 50 % y el 150 % de lo habitual, y nunca por encima del mayor gasto visto. Es criterio propio.
+- **Veredicto:** «recomendado» solo si todo el rango del 90 % de la mejora está por encima de cero; «no concluyente» si incluye el cero; «bloqueado» si hay un motivo previo, como poco histórico.
+
 ### Limitaciones conocidas
 
 - Si el gasto sube cuando ya se iba a vender más, el modelo se lo atribuye al canal.

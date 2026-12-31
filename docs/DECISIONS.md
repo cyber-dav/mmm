@@ -4,7 +4,7 @@
 
 | Fecha | Decisión | Propuesta | Motivo |
 |---|---|---|---|
-| 2026-12-30 | Cómo seguir con el examen suspendido | Continuar, dando siempre rangos y sin recomendar cuando no haya conclusión | El ROAS medio sale inflado, pero los rangos y el ROAS marginal son fiables en las pruebas |
+| - | Ninguna | - | - |
 
 ## Tomadas
 
@@ -26,3 +26,5 @@
 | 2026-12-30 | Priors `roas_free_shape`: ROAS de Meridian y curva de forma libre (aprobado por Gema) | Menor error típico y mejor cobertura en 18 tiendas sintéticas. Cifras en PROGRESS.md, fase 3 |
 | 2026-12-30 | Rango de ROAS ampliado a 0,4-22 para todos los clientes, `roas_wide` (aprobado por Gema). Sustituye a `roas_free_shape` | El anterior recortaba un 44 % los ROAS altos. A cambio, infla más los canales muy pequeños |
 | 2026-12-30 | Cambio de moneda por fecha, con un archivo del cliente | El cambio varía mucho en dos años |
+| 2026-12-31 | Seguir pese al examen suspendido, dando siempre rangos y sin recomendar cuando no haya conclusión (aprobado por Gema) | Los rangos y el ROAS marginal son fiables en las pruebas; el ROAS medio, no |
+| 2026-12-31 | Recomendar un reparto solo si todo el rango del 90 % de la mejora es positivo | En 18 tiendas sintéticas, las seis recomendaciones que habrían empeorado quedaron como «no concluyente» |

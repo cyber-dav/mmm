@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from mmm.config import ClientConfig, ExperimentConfig
@@ -58,6 +59,15 @@ def test_curves_start_at_zero_and_flag_extrapolation(model: PyMCMarketingMMM) ->
         assert curve["ventas"].iloc[0] == 0
         assert curve["ventas"].is_monotonic_increasing
         assert curve["observado"].tolist() == [True, True, False]
+
+
+def test_steady_sales_match_a_long_constant_plan(model: PyMCMarketingMMM) -> None:
+    spend = model.training_spend().mean()
+    plan = pd.DataFrame([spend] * 20)
+
+    np.testing.assert_allclose(
+        model.steady_draws(spend.to_numpy()[None])[:, 0], model.media_draws(plan)[:, -1]
+    )
 
 
 def test_diagnostics_come_from_the_training_period(

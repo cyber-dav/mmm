@@ -176,4 +176,25 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 
 **Pruebas:** 133 de 134 pasan. Falla la del examen. `ruff` y `mypy` sin errores. Cobertura del 98 %, y del 96 % o más en cada archivo de `features`, `models` y `evaluation`.
 
-**Estado:** cerrada con el examen suspendido. Pendiente de que Gema decida cómo seguir.
+**Estado:** cerrada con el examen suspendido. Gema decidió seguir, dando siempre rangos.
+
+## Fase 5: optimización (2026-12-31)
+
+**Plan:** repartir un presupuesto con límites por canal, simular cambios con su rango y comprobar con la verdad de las tiendas sintéticas si las recomendaciones aciertan.
+
+**Hecho**
+- `optimize` y `compare` en `src/mmm/optimization/budget.py`. Todavía sin comando: corresponde a la fase 6.
+- Comprobación en 18 tiendas nuevas (`notebooks/phase5_allocation_check.py`, resultados en `docs/research/data/phase5_allocation_check.json`), con ajustes cortos y el presupuesto habitual de cada una.
+
+| Veredicto | Tiendas | De verdad venderían más |
+|---|---|---|
+| Recomendado | 5 | 5 |
+| No concluyente | 13 | 7 |
+
+- **Las seis tiendas que habrían vendido menos estaban marcadas como «no concluyente».** Son pocas tiendas: 5 de 5 no garantiza que acierte siempre.
+- La mejora real cayó dentro del rango en las 18.
+- Aplicar todos los repartos, sin mirar el veredicto, habría conseguido el 47 % de la mejora posible. En las cinco recomendadas, la mejora real fue de entre el 1,4 y el 13,5 % de las ventas que aporta la publicidad, no de las ventas totales.
+
+**Pruebas:** 147 de 148 pasan. La que falla es la del examen de la fase 4, que no se ha repetido porque el cálculo del modelo no ha cambiado. `ruff` y `mypy` sin errores.
+
+**Estado:** cerrada.
