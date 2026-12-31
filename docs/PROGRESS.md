@@ -227,3 +227,25 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 **Limitado:** el recorrido completo se ha hecho con una sola tienda semanal. No se ha calculado el modelo con ningún cliente real, porque faltan sus ventas diarias.
 
 **Estado:** cerrada.
+
+## Fase 7: aplicación (2026-12-31)
+
+**Plan:** una aplicación en el navegador, solo para el ordenador de Gema (Windows), con la que subir los archivos de cada cliente, calcular y ver los resultados sin usar comandos.
+
+**Hecho**
+- `src/mmm/web/`: clientes, datos, cálculo, resultados y presupuesto. Se abre con `Abrir Marketing Mix.bat` o con `mmm app`.
+- El archivo de ventas puede tener los títulos que quiera: la aplicación propone qué es cada columna y se puede corregir. Se guarda en la configuración (`sales_columns`), así que los comandos leen lo mismo.
+- Cada archivo subido se guarda con un nombre nuevo. Ninguno se sustituye ni se borra.
+- El cálculo va en un proceso aparte, uno cada vez, con avance y botón de parar.
+- Solo responde a este ordenador, y rechaza cambios pedidos desde otras páginas web.
+- `src/mmm/pipeline.py`: los comandos y la aplicación usan los mismos pasos.
+- Corregido al probarla: un plan cuyo rango era todo negativo salía como «no concluyente». Ahora sale como «desaconsejado».
+
+**Pruebas:** 186 de 187 pasan. Falla la del examen de la fase 4, igual que antes. `ruff` y `mypy` sin errores.
+- Recorrido completo en el navegador con una tienda sintética, con el cálculo completo: 10 minutos en Linux con 4 núcleos.
+- En un Windows Server de GitHub: el archivo de doble clic instala, abre y completa una prueba rápida, y pasan las 179 pruebas rápidas. **No se ha probado en un Windows 10 u 11 de casa ni con el cálculo completo en Windows.**
+- Lectura en la aplicación de las exportaciones reales de Meta y Google, en local y sin guardarlas en el repositorio.
+
+**Pendiente:** archivos de Excel (hay que guardarlos como CSV), experimentos desde la aplicación (solo por configuración) y acceso para el equipo.
+
+**Estado:** entregada, a falta de que Gema la pruebe.

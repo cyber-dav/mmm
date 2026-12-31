@@ -162,26 +162,12 @@ class Workspace:
         try:
             dataset = build_dataset(config, self.raw)
         except DataError as error:
-            raise FormError(self._readable(form, str(error))) from error
+            raise FormError(readable(form, str(error))) from error
         if not dataset.has_errors:
             dataset.save(self.processed / form.client)
             form.checked = fingerprint(form)
             self.save(form)
         return dataset
-
-    @staticmethod
-    def _readable(form: ClientForm, message: str) -> str:
-        """Name the files as the user knows them."""
-        files = [form.sales, *form.sources.values()]
-        for item in files:
-            if item is not None:
-                message = message.replace(item.file, f"«{item.original}»")
-        return re.sub(
-            r"(Indica el (?:separador|correcto) con|o indica) «(decimal|date_format)» en la "
-            r"configuración",
-            "Elige el formato en «Si los números o las fechas no se entienden»",
-            message,
-        )
 
 
 def _reject_spreadsheet(content: bytes) -> None:
@@ -193,3 +179,17 @@ def fingerprint(form: ClientForm) -> str:
     """Changes when anything that affects the data or the result changes."""
     data = form.model_dump(exclude={"checked", "name", "color", "logo"})
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def readable(form: ClientForm, message: str) -> str:
+    """Name the files as the user knows them."""
+    files = [form.sales, *form.sources.values()]
+    for item in files:
+        if item is not None:
+            message = message.replace(item.file, f"«{item.original}»")
+    return re.sub(
+        r"(Indica el (?:separador|correcto) con|o indica) «(decimal|date_format)» en la "
+        r"configuración",
+        "Elige el formato en «Si los números o las fechas no se entienden»",
+        message,
+    )

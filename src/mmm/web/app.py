@@ -26,7 +26,7 @@ from mmm.reporting.charts import fit_lines
 from mmm.reporting.formats import channel_name, compact, money, percent
 from mmm.web.forms import ClientForm, FormError
 from mmm.web.jobs import CANCEL, read_job, start_job
-from mmm.web.workspace import Workspace, fingerprint
+from mmm.web.workspace import Workspace, fingerprint, readable
 
 STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD = 50 * 1024 * 1024
@@ -188,7 +188,11 @@ class Api:
         return {
             "ok": not dataset.has_errors,
             "issues": [
-                {"level": i.level, "message": i.message, "blocks": i.blocks_recommendations}
+                {
+                    "level": i.level,
+                    "message": readable(form, i.message),
+                    "blocks": i.blocks_recommendations,
+                }
                 for i in dataset.issues
             ],
             **self._preview(form, dataset),
