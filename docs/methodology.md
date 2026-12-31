@@ -125,7 +125,7 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - **El error sale del pasado del cliente:** se repite la misma comparación en fechas en las que no se probó nada, donde la respuesta correcta es cero. El grupo se elige con la mitad antigua del histórico y su error se mide con la reciente, porque el mejor de muchos siempre parece mejor de lo que es.
 - La primera semana no cuenta, porque todavía llegan ventas de los anuncios anteriores. Las fechas evitan Black Friday, Navidad y las fechas comerciales del cliente.
 - Un error por encima del 35 % de lo que vende el canal se marca como prueba poco útil. Es criterio propio.
-- En 876 casos inventados, el rango contuvo la verdad en el 89 %; promete el 90 %.
+- En 1.944 casos inventados, el rango contuvo la verdad en el 88 %; promete el 90 %.
 - El resultado pasa al modelo como un experimento más. Si la prueba sale plana o al revés de lo esperado, el motor no admite ese signo: se le da el cambio mínimo con su error, que equivale a decir que el canal vende poco.
 
 ### Clientes nuevos y beneficio
