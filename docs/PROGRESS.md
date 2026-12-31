@@ -419,4 +419,5 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 - Con las ventas conectadas a Shopify no entra el gasto que hoy va como columna del archivo de ventas, como el de TikTok.
 - Los títulos en español de los informes nuevos de Shopify, Klaviyo y los informes por región no se han comprobado con archivos reales.
 - No hay segundo paso al entrar. La versión en línea no ha pasado una revisión de seguridad externa.
-- El cifrado de claves de Windows no se ha probado en un Windows.
+
+**Pruebas:** 322 de 322 pasan, lentas incluidas. `ruff` y `mypy` sin errores. Las rápidas pasan también en un servidor de GitHub con Windows, incluido el cifrado de las claves (commit 5b12f11).
