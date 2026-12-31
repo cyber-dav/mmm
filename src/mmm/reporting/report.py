@@ -18,6 +18,7 @@ from mmm.ingest.schema import DATE, SALES
 from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.advice import Advice, advice
+from mmm.optimization.experiments import ERROR
 from mmm.reporting import charts
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
 from mmm.runs import GOOGLE, Run
@@ -31,6 +32,7 @@ CHECK_NAMES = {
     "plausibility": "Resultados razonables",
     "channel_share": "Peso de un canal",
     "roas_range": "ROAS fuera de lo habitual",
+    "weak_evidence": "Canal con pocas pruebas",
     "sign": "Sentido de los efectos",
     "backtest": "Predicción de semanas no vistas",
     "sensitivity": "Cambio de supuestos",
@@ -147,6 +149,19 @@ CERTAINTY = {
 }
 
 
+PAYS = {
+    "gana": "gana dinero",
+    "pierde": "pierde dinero",
+    "dudoso": "no está claro si gana o pierde dinero",
+}
+DESIGNS = {
+    "apagar": "Apaga ese canal en la mitad de las zonas durante al menos cuatro semanas, déjalo "
+    "igual en la otra mitad y compara las ventas.",
+    "subir_y_bajar": "Durante al menos cuatro semanas, gasta la mitad en la mitad de las zonas y "
+    "un 50 % más en la otra mitad. El gasto total no cambia. Después compara las ventas.",
+}
+
+
 def _advice(config: ClientConfig, given: Advice) -> str:
     """What to do now, before any chart."""
     out = "<h2>Qué hacer ahora</h2>"
@@ -179,16 +194,36 @@ def _advice(config: ClientConfig, given: Advice) -> str:
             f'<div class="advice {c.action}"><h3>{escape(channel_name(c.channel))}</h3>'
             f"<strong>{ACTIONS[c.action]}</strong><p>{text}</p>"
             f'<p class="note">{CERTAINTY[c.certainty]}. Un {_coin(config)} más traería entre '
-            f"{low} y {high} en ventas.</p></div>"
+            f"{low} y {high} en ventas.{_pays(config, c.pays, given.break_even)}</p></div>"
         )
     if given.test:
         name = escape(channel_name(given.test))
         out += (
-            f"<p><strong>Qué afinaría más el resultado:</strong> una prueba con {name}. Baja o "
-            "apaga ese canal en una zona durante cuatro semanas, déjalo igual en otra parecida y "
-            "compara las ventas. Es donde más dinero depende de un dato poco seguro.</p>"
+            f"<p><strong>Qué afinaría más el resultado:</strong> una prueba con {name}. "
+            f"{DESIGNS[given.test_design or 'apagar']} Es donde más dinero depende de un dato "
+            f"poco seguro.{_narrowing(given.test_width)}</p>"
         )
     return out
+
+
+def _pays(config: ClientConfig, pays: str | None, needed: float | None) -> str:
+    """Whether the next euro earns money, if the margin of the client is known."""
+    if pays is None or needed is None:
+        return ""
+    return (
+        f" Con tu margen hacen falta {number(needed, 1)} para no perder, así que "
+        f"<strong>{PAYS[pays]}</strong>, según el modelo."
+    )
+
+
+def _narrowing(width: tuple[float, float] | None) -> str:
+    if width is None or width[1] >= width[0]:
+        return ""
+    return (
+        f" El rango de su siguiente euro sería alrededor de un "
+        f"{percent(1 - width[1] / width[0])} más estrecho, si la prueba mide con un error del "
+        f"{percent(ERROR)}."
+    )
 
 
 def _coin(config: ClientConfig) -> str:

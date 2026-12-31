@@ -76,7 +76,9 @@ class FakeModel(BaseMMM):
         total = self.media_draws().mean(axis=0).sum(axis=0)
         names = [c.name for c in self.shop.channels]
         share = total / self.shop.table["ventas"].sum()
-        return pd.DataFrame({"canal": names, "media": total, "porcentaje": share})
+        return pd.DataFrame(
+            {"canal": names, "media": total, "minimo": total * 0.9, "porcentaje": share}
+        )
 
     def roas_draws(self, increase: float = 0.01) -> tuple[Array, Array]:
         names = [c.name for c in self.shop.channels]
@@ -162,6 +164,13 @@ def test_implausible_results_warn(shop: SyntheticData) -> None:
     assert statuses(plausibility_checks(FakeModel(shop), shop.config)) == {"plausibility": "ok"}
     found = statuses(plausibility_checks(FakeModel(shop, promotion=-5000), config))
     assert found == {"channel_share": "aviso", "roas_range": "aviso", "sign": "fallo"}
+
+
+def test_channel_that_may_sell_nothing_is_flagged(shop: SyntheticData) -> None:
+    tiny = FakeModel(shop, factors={"tiktok": 0.1})
+    checks = plausibility_checks(tiny, shop.config)
+    weak = [check.message for check in checks if check.name == "weak_evidence"]
+    assert len(weak) == 1 and weak[0].startswith("TikTok")
 
 
 def test_backtest_never_trains_with_the_future(shop: SyntheticData) -> None:

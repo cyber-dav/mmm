@@ -1,6 +1,7 @@
 """Formats, charts and the parts of the report that change with the verdict."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -8,9 +9,10 @@ import pytest
 
 from mmm.config import BrandConfig, ClientConfig, load_config, save_config
 from mmm.evaluation.checks import Check
+from mmm.optimization.advice import Advice, ChannelAdvice
 from mmm.reporting.charts import curve, fit_lines, nice_ticks, ranges
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
-from mmm.reporting.report import _budget, _logo, _status
+from mmm.reporting.report import _advice, _budget, _logo, _status
 
 CONFIG = ClientConfig.model_validate({"client": "a", "channels": [{"name": "meta_ads"}]})
 
@@ -113,3 +115,17 @@ def test_logo_travels_inside_the_report(tmp_path: Path) -> None:
     (tmp_path / "logo.svg").unlink()
     with pytest.raises(ValueError, match="No encuentro el logo"):
         load_config(tmp_path / "config.yaml")
+
+
+def test_advice_says_whether_the_next_euro_pays_and_how_to_test() -> None:
+    channel = ChannelAdvice("meta_ads", "mantener", None, 100, 100, 100, (1.4, 3.2), "dudoso")
+    given = Advice([], [channel], "meta_ads", "subir_y_bajar", (1.8, 0.9), 2.5)
+    html = _advice(CONFIG, given)
+
+    assert "hacen falta 2,5 para no perder" in html
+    assert "no está claro si gana o pierde dinero" in html
+    assert "50 % más en la otra mitad" in html
+    assert "un 50 % más estrecho" in html
+    without_margin = _advice(CONFIG, Advice([], [replace(channel, pays=None)]))
+    assert "margen" not in without_margin
+    assert "afinaría" not in without_margin

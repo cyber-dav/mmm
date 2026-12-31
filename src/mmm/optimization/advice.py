@@ -5,14 +5,16 @@ draws of the next euro. Nothing is called clear without an experiment on the cha
 because in realistic synthetic shops the range of the next euro often misses the truth.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
 
 from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM, interval
-from mmm.optimization.budget import Comparison, optimize, usual_plan
+from mmm.optimization.budget import Comparison, optimize, unproven, usual_plan
+from mmm.optimization.experiments import plan_experiments
+from mmm.optimization.profit import break_even, next_euro
 from mmm.runs import Run
 
 Action = Literal["subir", "bajar", "mantener", "probar"]
@@ -36,6 +38,8 @@ class ChannelAdvice:
         step: Spend of the first step.
         target: Spend that the model prefers, to be reached only if sales respond.
         next_euro: Range of the sales that one more euro would bring.
+        pays: Whether that euro earns money with the client's margin: ``gana``, ``pierde``
+            or ``dudoso``. None if the margin is not known.
     """
 
     channel: str
@@ -45,6 +49,7 @@ class ChannelAdvice:
     step: float
     target: float
     next_euro: tuple[float, float]
+    pays: str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,11 +60,17 @@ class Advice:
         blockers: Reasons not to give any. If there are, ``channels`` is empty.
         channels: What to do with each channel.
         test: Channel where an experiment would settle most money, if there is a doubt.
+        test_design: Best way of testing it: ``apagar`` or ``subir_y_bajar``.
+        test_width: Width of the range of its next euro, today and expected after the test.
+        break_even: Sales that a euro of advertising must bring to pay for itself.
     """
 
     blockers: list[str]
     channels: list[ChannelAdvice]
     test: str | None = None
+    test_design: str | None = None
+    test_width: tuple[float, float] | None = None
+    break_even: float | None = None
 
 
 def advice(run: Run, model: BaseMMM) -> Advice:
@@ -68,11 +79,28 @@ def advice(run: Run, model: BaseMMM) -> Advice:
         return Advice(blockers, [])
     usual = usual_plan(model)
     tested = {experiment.channel for experiment in run.config().experiments}
-    return build_advice(
-        optimize(model, float(usual.sum())),
+    given = build_advice(
+        optimize(model, float(usual.sum()), held=unproven(run.config())),
         model.roas_draws()[1],
         list(usual.index),
         tested,
+    )
+    margin = run.config().margin
+    if margin is not None:
+        found = next_euro(model, margin)
+        pays = dict(zip(found["canal"], found["resultado"], strict=True))
+        channels = [replace(c, pays=pays[c.channel]) for c in given.channels]
+        given = replace(given, channels=channels, break_even=break_even(margin))
+    tests = plan_experiments(model)
+    tests = tests[~tests["canal"].isin(tested)]
+    if tests.empty:
+        return replace(given, test=None)
+    best = tests.iloc[0]
+    return replace(
+        given,
+        test=str(best["canal"]),
+        test_design=str(best["prueba"]),
+        test_width=(float(best["ancho"]), float(best["ancho_despues"])),
     )
 
 

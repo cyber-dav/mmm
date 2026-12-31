@@ -224,8 +224,8 @@ def build_dataset(config: ClientConfig, raw_dir: Path) -> Dataset:
     calendar = calendar_features(table[DATE], config.country, weekly, config.commercial_dates)
     if clash := sorted(set(map(str, calendar)) & set(map(str, table))):
         raise DataError(f"Estas columnas las calcula la herramienta, quítalas: {', '.join(clash)}")
-    issues = validate(table, config) + issues
     table = pd.concat([table, calendar], axis=1)
+    issues = validate(table, config) + issues
     return Dataset(table, issues, _fingerprint(paths))
 
 

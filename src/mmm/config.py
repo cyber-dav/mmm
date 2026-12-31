@@ -142,6 +142,10 @@ class ClientConfig(StrictModel):
     frequency: Literal["weekly", "daily"] = "weekly"
     country: str = Field(default="ES", pattern=r"^[A-Z]{2}$")
     currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
+    # Whether the ups and downs that all the channels share count as demand, not as their merit.
+    shared_demand: bool = False
+    # Share of each sale left before advertising: 0.4 if 40 of every 100 remain.
+    margin: float | None = Field(default=None, gt=0, le=1)
     adstock_window: int = Field(default=8, gt=0)
     saturation: Literal["hill", "logistic"] = "hill"
     priors: Literal[

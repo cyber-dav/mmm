@@ -8,12 +8,12 @@ import yaml
 from typer.testing import CliRunner
 
 from mmm.cli import app
-from mmm.config import ClientConfig, load_config, save_config
+from mmm.config import ClientConfig, ControlConfig, load_config, save_config
 from mmm.features.design import Design
 from mmm.ingest.build import build_dataset
 from mmm.ingest.schema import DataError
 from mmm.ingest.validation import Issue, validate
-from mmm.synthetic import generate
+from mmm.synthetic import SyntheticData, generate
 
 CONFIG = {
     "client": "tienda",
@@ -242,3 +242,42 @@ def test_commercial_dates_and_stock_reach_the_model(tmp_path: Path) -> None:
     assert {"amor_y_amistad", "sin_stock"} <= set(Design.from_table(table, settings).columns)
     save_config(settings, tmp_path / "c.yaml")
     assert load_config(tmp_path / "c.yaml") == settings
+
+
+def _odd_codes(shop: SyntheticData, table: pd.DataFrame) -> set[str]:
+    return {issue.code for issue in validate(table, shop.config)}
+
+
+@pytest.mark.parametrize(
+    ("column", "first", "last", "factor", "code"),
+    [
+        ("ventas", 60, 64, 0.4, "odd_sales"),
+        ("ventas", 60, 60, 2.0, "odd_sales"),
+        ("ventas", 60, 155, 1.35, "sales_jump"),
+        ("tiktok_gasto", 60, 60, 10.0, "odd_spend"),
+    ],
+)
+def test_unexplained_weeks_are_reported(
+    column: str, first: int, last: int, factor: float, code: str
+) -> None:
+    shop = generate("base", 3)
+    table = shop.table.copy()
+    table.loc[first:last, column] *= factor
+    assert code in _odd_codes(shop, table)
+
+
+@pytest.mark.parametrize("scenario", ["hidden_demand", "demand_driven", "correlated", "s_curve"])
+def test_ordinary_sales_are_not_odd(scenario: str) -> None:
+    for seed in range(5):
+        shop = generate(scenario, seed)
+        assert not _odd_codes(shop, shop.table) & {"odd_sales", "sales_jump"}
+
+
+def test_noted_stockout_is_not_odd() -> None:
+    shop = generate("base", 3)
+    table = shop.table.assign(sin_stock=0.0)
+    table.loc[60:64, "ventas"] *= 0.4
+    table.loc[60:64, "sin_stock"] = 0.6
+    control = ControlConfig(name="sin_stock", expected_sign="negative")
+    config = shop.config.model_copy(update={"controls": [*shop.config.controls, control]})
+    assert "odd_sales" not in {issue.code for issue in validate(table, config)}

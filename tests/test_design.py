@@ -1,6 +1,7 @@
+import numpy as np
 import pandas as pd
 
-from mmm.features.design import TREND, Design
+from mmm.features.design import SHARED, TREND, Design
 from mmm.synthetic import generate
 
 
@@ -43,3 +44,27 @@ def test_daily_data_adds_weekdays_and_survives_serialization() -> None:
     assert "dia_6" in design.columns
     assert design.transform(table)["dia_6"].iloc[6] == 1
     assert Design.from_dict(design.to_dict()) == design
+
+
+def test_shared_demand_is_what_the_channels_have_in_common() -> None:
+    shop = generate("hidden_demand")
+    config = shop.config.model_copy(update={"shared_demand": True})
+    design = Design.from_table(shop.table, config)
+    factor = design.transform(shop.table)[SHARED]
+
+    assert SHARED not in Design.from_table(shop.table, shop.config).columns
+    assert np.corrcoef(factor, shop.contributions["demanda_oculta"])[0, 1] > 0.7
+    assert Design.from_dict(design.to_dict()) == design
+    # A paused channel says nothing about demand.
+    paused = shop.table.assign(meta_ads_gasto=0.0)
+    others = design.transform(paused)[SHARED]
+    assert others.notna().all()
+    assert np.corrcoef(others, factor)[0, 1] > 0.8
+
+
+def test_two_channels_are_too_few_for_shared_demand() -> None:
+    shop = generate("base")
+    config = shop.config.model_copy(
+        update={"shared_demand": True, "channels": shop.config.channels[:2]}
+    )
+    assert SHARED not in Design.from_table(shop.table, config).columns

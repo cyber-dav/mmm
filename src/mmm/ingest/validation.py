@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from mmm.config import ClientConfig
+from mmm.ingest.oddities import OddWeek, by_week, odd_sales, odd_spend
 from mmm.ingest.schema import (
     CLICKS,
     CONVERSIONS,
@@ -26,6 +27,7 @@ MAX_CORRELATION = 0.9
 TRACKING_FACTOR = 2.0
 # Findings that forbid budget recommendations with high confidence.
 BLOCKS_RECOMMENDATIONS = {"short_history", "low_spend_variation", "no_spend"}
+MAX_LISTED = 4
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,11 @@ def validate(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
         ordered = group.sort_values(DATE).reset_index(drop=True)
         found = _structure(ordered, config)
         if not found:
-            found = _history(ordered, config) + _media(ordered, config)
+            found = [
+                *_history(ordered, config),
+                *_media(ordered, config),
+                *_oddities(ordered, config),
+            ]
         issues += [Issue(i.level, i.code, prefix + i.message) for i in found]
     return sorted(issues, key=lambda issue: issue.level != "error")
 
@@ -176,6 +182,54 @@ def _media(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
                     )
                 )
     return issues
+
+
+def _oddities(table: pd.DataFrame, config: ClientConfig) -> list[Issue]:
+    """Weeks that nothing in the data explains. They end up credited to some channel."""
+    weeks = by_week(table, config)
+    issues = []
+    sales, jump = odd_sales(weeks, config)
+    if jump is not None:
+        issues.append(
+            Issue(
+                "warning",
+                "sales_jump",
+                f"Desde la semana del {jump.date:%d/%m/%Y}, más o menos, las ventas quedan un "
+                f"{abs(jump.gap):.0%} por {'encima' if jump.gap > 0 else 'debajo'} de lo que "
+                "venían siendo y ningún dato lo explica. Mira qué cambió: precios, web, "
+                "catálogo, países o cómo se cuentan las ventas",
+            )
+        )
+    if sales:
+        issues.append(
+            Issue(
+                "warning",
+                "odd_sales",
+                f"Ventas muy raras que ningún dato explica: {_listed(sales)}. Si hubo falta de "
+                "stock, un pedido grande, una promoción o un fallo de la web, apúntalo. Si no, "
+                "el modelo puede dar esas ventas a un canal que no las consiguió",
+            )
+        )
+    for channel in config.channel_names:
+        if spend := odd_spend(weeks, channel, config.commercial_date_names):
+            when = ", ".join(f"{week.date:%d/%m/%Y}" for week in spend[:MAX_LISTED])
+            issues.append(
+                Issue(
+                    "warning",
+                    "odd_spend",
+                    f"El gasto de {channel_name(channel)} es más de cinco veces el habitual en la "
+                    f"semana del {when}. Comprueba que no sobre un cero",
+                )
+            )
+    return issues
+
+
+def _listed(weeks: list[OddWeek]) -> str:
+    """The biggest gaps, in order of date."""
+    biggest = sorted(weeks, key=lambda week: -abs(week.gap))[:MAX_LISTED]
+    words = [f"{w.date:%d/%m/%Y} ({w.gap:+.0%})" for w in sorted(biggest, key=lambda w: w.date)]
+    rest = len(weeks) - len(biggest)
+    return "semanas del " + ", ".join(words) + (f" y {rest} más" if rest else "")
 
 
 def _tracking(table: pd.DataFrame, channel: str, config: ClientConfig) -> list[Issue]:

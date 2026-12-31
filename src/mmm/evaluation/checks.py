@@ -10,12 +10,16 @@ from mmm.config import ClientConfig
 from mmm.features.transforms import Array
 from mmm.ingest.schema import SALES
 from mmm.models.base import BaseMMM
+from mmm.reporting.formats import channel_name
 
 Status = Literal["ok", "aviso", "fallo"]
 MAX_RHAT = 1.01
 MIN_ESS = 400
 # Share of sales from which a channel can be expected to be measured.
 MIN_MEASURABLE = 0.05
+# If a channel may sell less than this, its next euro is missed by 44 % on average in the
+# synthetic exam, against 19 % for the rest.
+MIN_PROVEN = 0.01
 # With 90 % intervals, how many periods may fall inside without raising suspicion.
 COVERAGE = (0.8, 0.98)
 
@@ -90,6 +94,7 @@ def plausibility_checks(model: BaseMMM, config: ClientConfig) -> list[Check]:
     found: list[Check] = []
     parts = model.contributions()
     shares = dict(zip(parts["canal"], parts["porcentaje"], strict=True))
+    lowest = dict(zip(parts["canal"], parts["minimo"] / parts["media"], strict=True))
     for row in model.roas().to_dict("records"):
         share = float(shares[row["canal"]])
         if share > limits.max_channel_share:
@@ -108,6 +113,16 @@ def plausibility_checks(model: BaseMMM, config: ClientConfig) -> list[Check]:
                     "aviso",
                     f"El ROAS de {row['canal']} es {_comma(row['roas'], 1)}, fuera de lo habitual "
                     f"({limits.min_roas:g} a {limits.max_roas:g})",
+                )
+            )
+        if share * lowest[row["canal"]] < MIN_PROVEN:
+            found.append(
+                Check(
+                    "weak_evidence",
+                    "aviso",
+                    f"{channel_name(row['canal'])}: los datos no bastan para medirlo. Podría "
+                    f"aportar menos del {MIN_PROVEN:.0%} de las ventas, y su cifra depende sobre "
+                    "todo del supuesto de partida. Solo un experimento lo aclara",
                 )
             )
     effects = {row["variable"]: row for row in model.control_effects().to_dict("records")}

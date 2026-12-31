@@ -6,9 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from mmm.config import ClientConfig, ExperimentConfig
 from mmm.features.transforms import Array
 from mmm.models.base import BaseMMM
-from mmm.optimization.budget import Limits, compare, optimize, usual_plan
+from mmm.optimization.budget import Limits, compare, optimize, unproven, usual_plan
 
 
 class Curves:
@@ -146,3 +147,21 @@ def test_a_plan_that_surely_sells_less_is_advised_against() -> None:
     assert result.gain[2] < 0
     assert result.verdict == "desaconsejado"
     assert compare(fitted, usual * 0.2, usual, ["poco histórico"]).verdict == "bloqueado"
+
+
+def test_brand_search_is_not_raised_without_an_experiment() -> None:
+    best = model([300, 1000], [100, 100])
+    free = new_plan(optimize(best, 200))
+    held = optimize(best, 200, held=["b"])
+
+    assert free["b"] > 101
+    assert new_plan(held)["b"] <= 100 + 1e-6
+    assert "experimento" in held.reasons[-1]
+
+    channels = [{"name": "meta_ads"}, {"name": "google_marca"}]
+    config = ClientConfig.model_validate({"client": "a", "channels": channels})
+    test = ExperimentConfig(
+        channel="google_marca", spend=10, spend_change=-10, sales_change=-5, sales_error=1
+    )
+    assert unproven(config) == ["google_marca"]
+    assert unproven(config.model_copy(update={"experiments": [test]})) == []

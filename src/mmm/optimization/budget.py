@@ -4,17 +4,21 @@ Plans are judged by the sales per period they reach once kept for as long as the
 lasts. Sales, not profit, are maximised, and the total budget is taken as given.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
 import pandas as pd
 
+from mmm.config import ClientConfig
 from mmm.features.transforms import Array
 from mmm.models.base import LEVEL, BaseMMM, interval
+from mmm.reporting.formats import channel_name
 
 Verdict = Literal["recomendado", "no concluyente", "desaconsejado", "bloqueado"]
 STEPS = 400
+BRAND_CHANNELS = {"google_marca"}
 # Without explicit limits, how far a channel may move from its share of the budget.
 DEFAULT_RANGE = (0.5, 1.5)
 
@@ -124,11 +128,13 @@ def optimize(
     limits: dict[str, Limits] | None = None,
     blockers: list[str] | None = None,
     level: float = LEVEL,
+    held: Collection[str] = (),
 ) -> Comparison:
     """Find the split of a budget per period with the highest expected sales.
 
     Channels without limits may move between 50 % and 150 % of their usual share, and
-    never above the highest spend seen in training, where the curve is unknown.
+    never above the highest spend seen in training, where the curve is unknown. Those in
+    ``held`` never get more than usual, unless a limit says so: see ``unproven``.
 
     Returns:
         The best plan compared with splitting the same budget as usual.
@@ -136,7 +142,7 @@ def optimize(
     if budget <= 0:
         raise ValueError("El presupuesto debe ser mayor que cero")
     reference = usual_plan(model, budget)
-    low, high = _bounds(model, reference, limits or {})
+    low, high = _bounds(model, reference, {**_held(reference, held), **(limits or {})})
     if low.sum() > budget * (1 + 1e-9):
         raise ValueError(f"Los mínimos suman {low.sum():.0f}, más que el presupuesto")
     if high.sum() < budget * (1 - 1e-9):
@@ -145,7 +151,28 @@ def optimize(
             "periodo. Sin un máximo indicado, el tope es el mayor gasto visto en el histórico"
         )
     plan = pd.Series(_best_split(model, budget, low, high), index=reference.index)
-    return compare(model, plan, reference, blockers, level)
+    result = compare(model, plan, reference, blockers, level)
+    if held:
+        result.reasons.append(
+            f"{', '.join(channel_name(name) for name in held)} no sube de lo habitual: el modelo "
+            "suele darle ventas que habrían llegado igual. Hace falta un experimento para subirlo"
+        )
+    return result
+
+
+def unproven(config: ClientConfig) -> list[str]:
+    """Channels that must not get more money without an experiment.
+
+    The model gives brand search many times what it truly sells: those people were coming
+    anyway. In eight synthetic shops with that channel, all the plans raised it and were
+    recommended, and seven of them sold less. Without raising it, none was recommended.
+    """
+    tested = {experiment.channel for experiment in config.experiments}
+    return [name for name in config.channel_names if name in BRAND_CHANNELS - tested]
+
+
+def _held(reference: pd.Series, held: Collection[str]) -> dict[str, Limits]:
+    return {name: Limits(maximum=float(reference[name])) for name in held}
 
 
 def _labelled(name: str, draws: Array, level: float) -> dict[str, float]:

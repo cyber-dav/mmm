@@ -10,7 +10,7 @@ from mmm.evaluation.google import google_config, google_reading
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
 from mmm.ingest.build import Dataset
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
-from mmm.optimization.budget import Comparison, Limits, optimize
+from mmm.optimization.budget import Comparison, Limits, optimize, unproven
 from mmm.reporting.report import build_report
 from mmm.runs import BACKTEST, FIT, GOOGLE, SENSITIVITY, Run
 
@@ -81,7 +81,13 @@ def optimize_run(
     model: PyMCMarketingMMM | None = None,
 ) -> Comparison:
     """Find the best split of a budget and add it to the run."""
-    result = optimize(model or run.model(), budget / periods, limits, run.blockers())
+    result = optimize(
+        model or run.model(),
+        budget / periods,
+        limits,
+        run.blockers(),
+        held=[name for name in unproven(run.config()) if name not in limits],
+    )
     result.reasons.extend(google_warning(run, result))
     run.write_json(
         "budget.json",
