@@ -20,6 +20,7 @@ from starlette.testclient import TestClient
 from mmm.runs import Run
 from mmm.synthetic import generate
 from mmm.web.app import create_app
+from mmm.web.forms import MARKS, NOTES, TOPICS
 
 OUT = Path(__file__).parent / "demo" / "data.json"
 NAME = "Tienda inventada"
@@ -33,6 +34,12 @@ DATES = [
         ],
     }
 ]
+
+# Nothing left to ask, so the recorded calculation has no extra factors.
+ANSWERS = {
+    question: {"value": "si" if question in ("devoluciones", "paises") else "no"}
+    for question in TOPICS
+}
 
 
 def files() -> dict[str, bytes]:
@@ -79,13 +86,14 @@ class Page:
 
 
 def fill(page: Page, client: str, content: dict[str, bytes], split: bool) -> Any:
-    """Upload some files, split Google if asked and add the commercial date."""
+    """Upload some files, leave Google whole if asked, and add the commercial date."""
     path = f"/{client}"
     for kind, data in content.items():
         state = page.ask("POST", f"{path}/files/{kind}", files={"file": (FILES[kind], data)})
     form = state["form"]
-    if split:
-        form["sources"]["google_ads"]["rules"] = state["suggested"]
+    if not split and "google_ads" in form["sources"]:
+        form["sources"]["google_ads"]["rules"] = []
+    form["answers"] = ANSWERS
     form["commercial_dates"] = DATES
     return page.ask("PUT", path, json=form)
 
@@ -144,6 +152,9 @@ def save(folder: Path) -> None:
     data = {
         "form": state["form"],
         "suggested": suggested,
+        "notes": [[question, value, text] for (question, value), text in NOTES.items()],
+        "topics": TOPICS,
+        "marks": {question: label for question, (_, label) in MARKS.items()},
         "checks": checks,
         "runs": runs,
         "curve": {

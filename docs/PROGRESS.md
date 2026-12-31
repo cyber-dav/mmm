@@ -347,6 +347,25 @@ La prueba automática `tests/test_recovery.py`, con la tienda favorable y semill
 
 Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_reading_by_channel/`. Código en `notebooks/channel_prior_trial.py`, donde `by_channel_capped` es `roas_by_channel`.
 
-**Pruebas:** 214 de 214 pasan, lentas incluidas. `tests/test_recovery.py`, en rojo desde la fase 4, **ahora pasa** sin haber tocado sus límites ni su semilla. Es una sola tienda y de las sencillas: no significa que el modelo apruebe el examen. `ruff` y `mypy` sin errores. No se ha probado en Windows.
+**Pruebas:** 214 de 214 pasan, lentas incluidas. `tests/test_recovery.py`, en rojo desde la fase 4, **ahora pasa** sin haber tocado sus límites ni su semilla. Es una sola tienda y de las sencillas: no significa que el modelo apruebe el examen. `ruff` y `mypy` sin errores. No se ha probado en Windows. Después se unió con «Aplicación más fácil de usar»; con las dos juntas se repitieron las rápidas y las lentas de la aplicación y los comandos.
 
 **Estado:** incorporado en la rama `claude/project-thread-cg0ukv`. Falta llevarlo a la aplicación y repetir los resultados grabados de la versión de prueba.
+
+## Aplicación más fácil de usar (2026-12-31)
+
+**Plan:** elegir los canales al crear el cliente, cargar los datos por pasos, preguntar lo que los archivos no cuentan y decir en los resultados qué hacer y con cuánta seguridad.
+
+**Hecho**
+- Los datos se cargan en cuatro pasos: Canales, Archivos, Preguntas y Revisar. Cada archivo explica cómo sacarlo de Shopify, Meta o Google, y cada aviso lleva al paso donde se corrige.
+- Se elige con qué canales trabaja el cliente. Si falta el gasto de uno, la aplicación no calcula y dice cuál.
+- Un gasto que viene en las ventas y en un informe ya no da error: se usa el informe. Google se separa solo en marca y genérico.
+- Siete preguntas: stock, promociones, pedidos fuera de lo normal, presupuesto, IVA, devoluciones y países. Las tres primeras piden fechas y entran en el cálculo. Las otras y los «No lo sé» salen como aviso.
+- Un informe puede llegar en varias partes. Rechaza días repetidos y avisa de huecos de más de una semana.
+- Si el archivo trae ventas netas y totales, usa las netas. Reconoce «Costo» en Google.
+- El informe empieza con «Qué hacer ahora» (`src/mmm/optimization/advice.py`): subir, bajar, mantener o probar cada canal, con un primer paso de un 20 % como máximo. La seguridad solo es alta si hay un experimento.
+
+**Límites**
+- El consejo sale del mismo modelo, que no supera el examen de la fase 4. No es más exacto que antes: solo se entiende mejor y propone cambios más pequeños.
+- La consulta de Shopify no se ha ejecutado en una tienda real, y «Costo» está sin confirmar con un archivo.
+- Los descuentos de Shopify aún no se convierten en promoción, y Google Trends no tiene su propia subida.
+- No se ha vuelto a probar en Windows.

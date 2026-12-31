@@ -43,3 +43,5 @@
 | 2026-12-31 | Incorporar el examen más realista y el punto de partida por canal, `roas_by_channel` (aprobado por Gema). Sustituye a `roas_wide` | TikTok sale menos inflado y las tiendas habituales aprueban algo más. A cambio, se hunde si de verdad rinde y empeoran los clientes con ROAS alto. Cifras en PROGRESS.md |
 | 2026-12-31 | Los canales sin dato publicado conservan el punto de partida anterior | Inventar un centro sería peor que uno neutro. Es criterio propio |
 | 2026-12-31 | La prueba de sensibilidad compara con el mismo ROAS de partida en todos los canales, en lugar de con uno más bajo | Avisa si la conclusión depende del punto de partida elegido por canal. Es criterio propio |
+| 2026-12-31 | El consejo mueve como mucho un 20 % por canal, y solo dice «seguridad alta» si hay un experimento | El modelo suele dar cifras altas de ROAS. Un paso pequeño limita el daño si se equivoca. Los límites (5 %, 20 %, 90 %) son criterio propio, sin comparar |
+| 2026-12-31 | Con ventas netas y totales en el mismo archivo se usan las netas | Descuentan las devoluciones. Se puede cambiar en la pantalla |

@@ -21,7 +21,8 @@ from mmm.config import (
 )
 from mmm.features.design import CALENDAR
 from mmm.ingest.schema import DATE, OPTIONAL_METRICS, ORGANIC_METRIC, SALES, SPEND
-from mmm.reporting.formats import NAMES
+from mmm.ingest.validation import Issue
+from mmm.reporting.formats import NAMES, channel_name
 
 Kind = Literal[
     "fecha",
@@ -36,6 +37,9 @@ Kind = Literal[
     "no",
 ]
 Platform = Literal["meta_ads", "google_ads"]
+Question = Literal[
+    "iva", "devoluciones", "paises", "presupuesto", "stock", "promociones", "pedidos"
+]
 PROMOTION = "promocion"
 SEARCHES = "busquedas_marca"
 STOCK = "sin_stock"
@@ -48,8 +52,31 @@ NOT_BRAND = [
     for gap in ("", " ", "-", "_")
 ]
 BRAND = ["marca", "brand"]
+# Answers with dates, and the factor that they become.
+MARKS: dict[Question, tuple[str, str]] = {
+    "stock": ("semanas_sin_stock", "productos agotados"),
+    "promociones": ("promociones_apuntadas", "promociones"),
+    "pedidos": ("pedidos_no_habituales", "pedidos fuera de lo normal"),
+}
+# What the client should know about the answer given. A "si" is not always good news.
+NOTES: dict[tuple[Question, str], str] = {
+    ("iva", "si"): "Las ventas llevan IVA, así que el ROAS sale más alto de lo que de verdad "
+    "ingresa la tienda",
+    ("devoluciones", "no"): "Las devoluciones no están descontadas, así que el ROAS cuenta "
+    "ventas que luego se devolvieron",
+    ("paises", "no"): "Las ventas incluyen países donde no se anuncia. Lo mejor es dejar solo "
+    "los países con publicidad",
+    ("presupuesto", "si"): "El presupuesto sube cuando se esperan más ventas. El modelo puede "
+    "dar a los anuncios ventas que habrían llegado igual, así que sus cifras pueden salir altas",
+}
+TOPICS: dict[Question, str] = {
+    "iva": "IVA", "devoluciones": "devoluciones", "paises": "países", "stock": "stock",
+    "promociones": "promociones", "pedidos": "pedidos fuera de lo normal",
+    "presupuesto": "cambios de presupuesto",
+}  # fmt: skip
 # Not search campaigns: they do not wait for somebody to look for the shop.
 NOT_SEARCH = ("youtube", "demand", "video", "display")
+NET_SALES = {"ventas_netas", "net_sales"}
 DATE_WORDS = {"fecha", "dia", "date", "day"}
 SALES_WORDS = {
     "ventas", "ventas_totales", "ventas_netas", "ingresos", "facturacion",
@@ -97,11 +124,26 @@ class CommercialDateForm(StrictModel):
     periods: list[PeriodForm] = Field(default_factory=lambda: [PeriodForm()])
 
 
+class AnswerForm(StrictModel):
+    """Answer to one of the questions about the data. "nose" is "I do not know"."""
+
+    value: Literal["si", "no", "nose"] | None = None
+    periods: list[PeriodForm] = Field(default_factory=list)
+
+
+class PartForm(StrictModel):
+    """Another file of the same report, with other dates."""
+
+    file: str
+    original: str
+
+
 class SourceForm(StrictModel):
     """Export from an advertising platform and how to read it."""
 
     file: str
     original: str
+    more: list[PartForm] = Field(default_factory=list)
     account_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     campaigns: list[str] = Field(default_factory=list)
     exchange_rate: float | None = Field(default=None, gt=0)
@@ -126,6 +168,9 @@ class ClientForm(StrictModel):
     sales: SalesForm | None = None
     sources: dict[Platform, SourceForm] = Field(default_factory=dict)
     commercial_dates: list[CommercialDateForm] = Field(default_factory=list)
+    # Channels that the client works with. Empty in clients created before this existed.
+    channels: list[str] = Field(default_factory=list)
+    answers: dict[Question, AnswerForm] = Field(default_factory=dict)
     checked: str | None = None
 
 
@@ -165,6 +210,19 @@ def guess_role(column: str) -> ColumnRole:
     if plain.endswith(f"_{ORGANIC_METRIC}") or plain in {"visitas", "sesiones", "sessions"}:
         return ColumnRole(column=column, kind="organico")
     return ColumnRole(column=column)
+
+
+def guess_roles(columns: list[str]) -> list[ColumnRole]:
+    """Meaning of every column. With several sales columns only the best one is used."""
+    roles = [guess_role(column) for column in columns]
+    sales = [role for role in roles if role.kind == "ventas"]
+    # Net of returns and without taxes, which is what the shop keeps.
+    sales.sort(key=lambda role: slug(role.column) not in NET_SALES)
+    best = sales[0] if sales else None
+    for role in sales:
+        if role is not best:
+            role.kind = "no"
+    return roles
 
 
 def _readable(name: str) -> str:
@@ -212,9 +270,91 @@ def suggest_rules(campaigns: list[str]) -> list[RuleForm]:
     return [RuleForm(contains=text, name=NAMES[channel]) for text, channel in rules]
 
 
+def own_channels(platform: Platform, source: SourceForm) -> list[str]:
+    """Channels that a report feeds: the main one and those of its rules."""
+    named = [slug(rule.name) for rule in source.rules if rule.contains.strip()]
+    main: str = platform
+    if platform == GOOGLE and set(named) & {GOOGLE_BRAND, GOOGLE_GENERIC}:
+        main = GOOGLE_GENERIC
+    return [main, *named]
+
+
+def tidy(form: ClientForm) -> None:
+    """After an upload: use each spend once and note the channels that the files bring."""
+    exported = {
+        name
+        for platform, source in form.sources.items()
+        for name in (platform, *own_channels(platform, source))
+    }
+    roles = form.sales.columns if form.sales else []
+    for role in roles:
+        if role.kind == "gasto" and slug(role.name) in exported:
+            role.kind = "no"  # the report has more detail than the column
+    fed = [own_channels(platform, source) for platform, source in form.sources.items()]
+    found = [name for names in fed for name in names]
+    found += [slug(role.name) for role in roles if role.kind == "gasto"]
+    form.channels = list(dict.fromkeys([*form.channels, *map(_family, found)]))
+
+
+def _family(channel: str) -> str:
+    """Google by itself, however its campaigns are split."""
+    return GOOGLE if channel in (GOOGLE_BRAND, GOOGLE_GENERIC) else channel
+
+
+def _require_channels(form: ClientForm, found: list[str]) -> None:
+    missing = [name for name in form.channels if name not in set(map(_family, found))]
+    if not missing:
+        return
+    names = " y ".join(channel_name(name) for name in missing)
+    inside = [name for name in missing if name in ("youtube", "demand_gen")]
+    if inside and GOOGLE in form.sources:
+        how = (
+            "Si sus campañas están en el informe de Google, sepáralas en «Más opciones y ayuda» "
+            "de su cuadro."
+        )
+    else:
+        how = "Sube su informe o añade su gasto como una columna del archivo de ventas."
+    raise FormError(f"Falta el gasto de {names}. {how} Si no se usa, quítalo en el paso Canales")
+
+
+def events(form: ClientForm) -> list[CommercialDateForm]:
+    """Strong dates and the periods given in the answers."""
+    marked = [
+        CommercialDateForm(name=name, periods=answer.periods)
+        for question, (name, _) in MARKS.items()
+        if (answer := form.answers.get(question)) and answer.value == "si"
+    ]
+    return [*form.commercial_dates, *marked]
+
+
+def notes(form: ClientForm) -> list[Issue]:
+    """What the answers imply for the results."""
+    values = {question: answer.value for question, answer in form.answers.items()}
+    out = [
+        Issue("warning", f"answer_{question}", text)
+        for (question, value), text in NOTES.items()
+        if values.get(question) == value
+    ]
+    open_ones = [
+        text for question, text in TOPICS.items() if values.get(question) in (None, "nose")
+    ]
+    if open_ones:
+        text = f"Queda por saber: {', '.join(open_ones)}. Puede cambiar el resultado"
+        out.append(Issue("warning", "answers_missing", text))
+    return out
+
+
 def _commercial_dates(form: ClientForm, taken: set[str]) -> list[CommercialDateConfig]:
+    for question, (_, label) in MARKS.items():
+        answer = form.answers.get(question)
+        if (
+            answer
+            and answer.value == "si"
+            and not all(p.start and p.end for p in answer.periods or [PeriodForm()])
+        ):
+            raise FormError(f"Indica de qué día a qué día hubo {label}, en el paso Preguntas")
     out = []
-    for date in form.commercial_dates:
+    for date in events(form):
         name = slug(date.name)
         if not re.match(r"[a-z]", name):
             raise FormError("Pon un nombre que empiece por una letra a cada fecha fuerte")
@@ -278,10 +418,7 @@ def to_config(form: ClientForm) -> ClientConfig:
             for rule in source.rules
             if rule.contains.strip()
         ]
-        main: str = platform
-        if platform == GOOGLE and {rule.channel for rule in rules} & {GOOGLE_BRAND, GOOGLE_GENERIC}:
-            main = GOOGLE_GENERIC
-        own = [main, *(rule.channel for rule in rules)]
+        own = own_channels(platform, source)
         if twice := in_sales & {platform, *own}:
             repeated_in.append(NAMES[platform])
             in_both += [r.column for r in used if r.kind == "gasto" and slug(r.name) in twice]
@@ -299,7 +436,8 @@ def to_config(form: ClientForm) -> ClientConfig:
             SourceConfig(
                 platform=platform,
                 file=source.file,
-                channel=main,
+                more_files=[part.file for part in source.more],
+                channel=own[0],
                 rules=rules,
                 currency=source.account_currency if foreign else None,
                 exchange_rate=source.exchange_rate if fixed else None,
@@ -314,14 +452,15 @@ def to_config(form: ClientForm) -> ClientConfig:
         raise FormError(
             f"El gasto de {' y '.join(repeated_in)} está dos veces: en el archivo de ventas "
             f"({columns_text}) y en su informe. Deja solo uno. Para usar el informe, marca esas "
-            "columnas como «No usar» en «Qué contiene cada columna». Para usar las columnas, "
-            "quita el informe con el enlace que hay al final de su cuadro"
+            "columnas como «No usar» en «Ver o corregir las columnas». Para usar las columnas, "
+            "quita el informe con el enlace que hay en «Más opciones y ayuda» de su cuadro"
         )
     if not channels:
         raise FormError(
             "Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué "
             "columnas del archivo de ventas son gasto"
         )
+    _require_channels(form, channels)
     controls = [
         ControlConfig(name=PROMOTION, expected_sign="positive")
         if role.kind == "promocion"

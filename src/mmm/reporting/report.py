@@ -17,6 +17,7 @@ from mmm.evaluation.sensitivity import CONFIDENT, order_probability
 from mmm.ingest.schema import DATE, SALES
 from mmm.models.base import interval
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
+from mmm.optimization.advice import Advice, advice
 from mmm.reporting import charts
 from mmm.reporting.formats import between, channel_name, compact, money, number, percent
 from mmm.runs import GOOGLE, Run
@@ -68,6 +69,7 @@ def build_report(run: Run) -> str:
         "color": config.brand.color,
         "logo": _logo(config.brand.logo),
         "status": _status(checks),
+        "advice": _advice(config, advice(run, model)),
         "summary": _summary(run, config, model, budget),
         **_contributions(config, model),
         **_returns(model),
@@ -129,6 +131,68 @@ def _status(checks: list[Check]) -> str:
         f"<li>{escape(check.message)}</li>" for check in checks if check.status == kind != "ok"
     )
     return f'<div class="status {kind}"><strong>{title}</strong>{text}<ul>{reasons}</ul></div>'
+
+
+ACTIONS = {
+    "subir": "Subir",
+    "bajar": "Bajar",
+    "mantener": "Mantener",
+    "probar": "Probar antes de mover",
+}
+CERTAINTY = {
+    "clara": "Seguridad alta: lo respalda un experimento",
+    "probable": "Seguridad media: los datos apuntan ahí, pero falta comprobarlo con un experimento",
+    "dudosa": "Seguridad baja: los datos no bastan para decidir",
+    None: "No hay un cambio que compense",
+}
+
+
+def _advice(config: ClientConfig, given: Advice) -> str:
+    """What to do now, before any chart."""
+    out = "<h2>Qué hacer ahora</h2>"
+    if given.blockers:
+        return (
+            f"{out}<p><strong>No muevas el presupuesto con este análisis.</strong> Antes hay que "
+            "resolver las comprobaciones de arriba.</p>"
+        )
+    unit, moves = _unit(config), {"subir", "bajar"}
+    if any(c.action in moves for c in given.channels):
+        out += (
+            "<p>Gasta lo mismo en total, repartido de otra forma. Empieza por un cambio pequeño, "
+            "mantenlo cuatro semanas y sigue solo si las ventas responden.</p>"
+        )
+    else:
+        out += (
+            "<p><strong>Mantén el reparto actual.</strong> Con estos datos no hay un cambio que "
+            "venda más con suficiente seguridad.</p>"
+        )
+    order = ["subir", "bajar", "probar", "mantener"]
+    for c in sorted(given.channels, key=lambda c: order.index(c.action)):
+        usual, step, target = (money(x, config.currency) for x in (c.usual, c.step, c.target))
+        text = f"Sigue en {usual} por {unit}."
+        if c.action in moves:
+            text = f"De {usual} a <strong>{step} por {unit}</strong>."
+            if target != step:
+                text += f" Si funciona, hasta {target}."
+        low, high = (number(x, 1) for x in c.next_euro)
+        out += (
+            f'<div class="advice {c.action}"><h3>{escape(channel_name(c.channel))}</h3>'
+            f"<strong>{ACTIONS[c.action]}</strong><p>{text}</p>"
+            f'<p class="note">{CERTAINTY[c.certainty]}. Un {_coin(config)} más traería entre '
+            f"{low} y {high} en ventas.</p></div>"
+        )
+    if given.test:
+        name = escape(channel_name(given.test))
+        out += (
+            f"<p><strong>Qué afinaría más el resultado:</strong> una prueba con {name}. Baja o "
+            "apaga ese canal en una zona durante cuatro semanas, déjalo igual en otra parecida y "
+            "compara las ventas. Es donde más dinero depende de un dato poco seguro.</p>"
+        )
+    return out
+
+
+def _coin(config: ClientConfig) -> str:
+    return {"EUR": "euro", "USD": "dólar"}.get(config.currency, config.currency)
 
 
 def _summary(

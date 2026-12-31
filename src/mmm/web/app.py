@@ -25,7 +25,7 @@ from mmm.ingest.build import Dataset
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
-from mmm.web.forms import ClientForm, FormError, suggest_rules
+from mmm.web.forms import ClientForm, FormError, PartForm, events, suggest_rules, tidy
 from mmm.web.jobs import CANCEL, read_job, start_job
 from mmm.web.workspace import Workspace, fingerprint, readable
 
@@ -119,7 +119,10 @@ class Api:
     def create(self, body: dict[str, Any]) -> dict[str, Any]:
         """New client."""
         form = self.space.create(
-            str(body.get("name", "")), str(body.get("country")), str(body.get("currency"))
+            str(body.get("name", "")),
+            str(body.get("country")),
+            str(body.get("currency")),
+            body.get("channels"),
         )
         return self.show(form.client)
 
@@ -176,9 +179,20 @@ class Api:
         elif kind in ("meta_ads", "google_ads"):
             source = self.space.add_source(client, kind, name, content)  # type: ignore[arg-type]
             if before := form.sources.get(kind):  # type: ignore[call-overload]
-                new = {"file", "original", "account_currency", "campaigns"}
+                new = {"file", "original", "account_currency", "campaigns", "more"}
                 source = before.model_copy(update=source.model_dump(include=new))
+            else:
+                source.rules = suggest_rules(source.campaigns) if kind == "google_ads" else []
             form.sources[kind] = source  # type: ignore[index]
+        elif kind.startswith("more-") and kind[5:] in form.sources:
+            source = form.sources[kind[5:]]  # type: ignore[index]
+            part = self.space.add_source(client, kind[5:], name, content)  # type: ignore[arg-type]
+            if part.account_currency not in (None, source.account_currency):
+                raise FormError("Este archivo está en otra moneda que el primero")
+            source.more.append(PartForm(file=part.file, original=part.original))
+            source.campaigns = sorted({*source.campaigns, *part.campaigns})
+            if kind[5:] == "google_ads" and not source.rules:
+                source.rules = suggest_rules(source.campaigns)
         elif kind == "logo":
             form.logo = self.space.add_logo(client, name, content)
         elif kind.startswith("rate-") and kind[5:] in form.sources:
@@ -187,6 +201,8 @@ class Api:
             source.exchange_rate_original = name
         else:
             raise FormError("Tipo de archivo desconocido")
+        if kind.removeprefix("more-") in ("sales", "meta_ads", "google_ads"):
+            tidy(form)
         self.space.save(form)
 
     def check(self, client: str) -> dict[str, Any]:
@@ -397,8 +413,8 @@ def _unused_dates(form: ClientForm, dataset: Dataset) -> list[str]:
     first = dataset.table[DATE].min().date()
     last = dataset.table[DATE].max().date() + dt.timedelta(days=days - 1)
     return [
-        f"«{date.name}» no tiene ningún día dentro del histórico, así que no cuenta"
-        for date in form.commercial_dates
+        f"«{channel_name(date.name)}» no tiene ningún día dentro del histórico, así que no cuenta"
+        for date in events(form)
         if not any(p.start and p.end and p.start <= last and p.end >= first for p in date.periods)
     ]
 
@@ -407,6 +423,7 @@ def _files(form: ClientForm) -> set[str]:
     names = {form.sales.file} if form.sales else set()
     for source in form.sources.values():
         names |= {name for name in (source.file, source.exchange_rate_file) if name}
+        names |= {part.file for part in source.more}
     return names
 
 
