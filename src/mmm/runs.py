@@ -21,6 +21,7 @@ FIT, BACKTEST, SENSITIVITY = "fit", "backtest", "sensitivity"
 GOOGLE = "google.json"
 TOTAL = "total.json"
 CUSTOMERS = "customers.json"
+EMAIL = "email.json"
 ZONE_PANEL = "zones.json"
 # Second calculation of the same shop, with the ups and downs that channels share as demand.
 OTHER_WAY = "model_demand"

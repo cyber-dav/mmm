@@ -217,6 +217,26 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
             ],
             [None, *[MONEY] * 5, SHARE],
         )
+    if email := shop["email"]:
+        _sheet(
+            book,
+            "Campañas de email",
+            [
+                f"Ventas ({currency}), estimación",
+                "Ventas, mínimo",
+                "Ventas, máximo",
+                "Parte de las ventas, estimación",
+                "Parte, mínimo",
+                "Parte, máximo",
+                "Ventas según la herramienta de correos",
+                "Se puede medir",
+            ],
+            [
+                [email[f"{key}{end}"] for key in ("ventas", "porcentaje") for end, _ in ends]
+                + [email["atribuidas"], "Sí" if email["fiable"] else "No"]
+            ],
+            [*[MONEY] * 3, *[SHARE] * 3, MONEY],
+        )
     if shop["customers"]:
         _sheet(
             book,

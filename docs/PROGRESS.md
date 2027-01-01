@@ -447,6 +447,27 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 
 **Pruebas:** 368 de 368 pasan (357 rápidas y 11 lentas). `ruff` y `mypy` sin errores. Las rápidas pasan también en Windows. La carpeta nueva abre los clientes y análisis de dos versiones anteriores sin tocar sus datos.
 
+## Cálculo de las mejoras de la plataforma (2026-12-31)
+
+**Plan:** presupuesto total, pruebas por zonas, clientes nuevos y beneficio, promociones antes y después, y cálculo por zonas. Cada uno, probado antes en tiendas inventadas. Lo que saliera mal, apagado.
+
+**Hecho** ([cifras completas](research/total_budget_and_zones.md))
+- `optimization/total.py`: qué presupuesto total conviene según el margen. «Gasta menos» acierta 54 de 56.
+- `demand_unsure`: calcula de las dos formas y solo afirma lo que coincide.
+- `optimization/zone_tests.py`: elige zonas, fechas y duración, y mide el resultado. El rango contiene la verdad en el 88 % de 1.944 casos.
+- `evaluation/customers.py` y `optimization/margins.py`: clientes nuevos, margen real y beneficio por canal.
+- `evaluation/zone_panel.py`: compara zonas para no decir «gana dinero» sin motivo.
+
+**No salió bien**
+- El bache de las promociones da falsas alarmas y falla con Black Friday. Queda apagado.
+- El cálculo por zonas no estrecha el rango del ROAS. Solo se usa para ser más prudente.
+- Las pruebas por zonas fallan más de lo que se suponía: el error típico es del 36 % en Meta con unos 2.500 pedidos semanales y del 57 % con 1.000, no del 20 %. Con canales pequeños no sirven.
+- Los clientes nuevos casi solo se aclaran en Meta.
+
+**Límites**
+- El presupuesto total cuenta solo la primera compra.
+- Todas las cifras son de tiendas inventadas. Ningún cálculo se ha probado con un cliente real.
+
 ## Explicación de los CSV y lectura de las cifras (2027-01-01)
 
 **Hecho**
@@ -468,4 +489,8 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 **Sin comprobar**
 - Los títulos de TikTok, Pinterest, LinkedIn, Microsoft y Amazon no salen de archivos reales. Si no se reconocen, la pantalla pide elegirlos.
 
-**Pruebas:** 407 de 407 pasan. `ruff` y `mypy` sin errores.
+**Pruebas:** 417 de 417 pasan. `ruff` y `mypy` sin errores.
+
+**Resultados de email y Search Console**
+- `reporting/email.py` lee `email.json`, o lo calcula si el análisis es anterior. Si casi todos los envíos coinciden con promociones, dice «No concluyente» y no da cifra.
+- La tienda inventada de la demo lleva ahora envíos con efecto real y visitas de Search Console. Ningún dato es de un cliente.

@@ -9,10 +9,10 @@ const MORE = {
   customers: ["Clientes nuevos y los que repiten", "Muestra cuánto se vende a gente que compra por primera vez. Así no parece malo un canal que trae clientes nuevos."],
   profit: ["Coste y beneficio", "Calcula el margen real de cada semana, en lugar de usar uno fijo. Solo sirve si la tienda ha rellenado el coste de los productos."],
   sales_channels: ["Ventas por canal de venta", "Separa la web, la tienda física y otros sitios donde se vende."],
-  emails: ["Email: campañas", "Cuenta los envíos que decidís vosotros, para que los anuncios no se lleven el mérito de un correo. El cálculo ya los tiene en cuenta."],
-  email_flows: ["Email: automáticos", "Carrito abandonado, bienvenida y parecidos. De momento se guardan para comparar y no cambian el resultado: salen porque alguien ya visitó la tienda."],
-  search: ["Google Search Console: todo", "Búsquedas en las que la tienda salió gratis en Google. De momento se guardan y no cambian el resultado."],
-  search_brand: ["Google Search Console: solo la marca", "Separa a quien ya buscaba la tienda por su nombre de quien la descubre. De momento no cambia el resultado."],
+  emails: ["Email: campañas", "Cuenta los envíos que decidís vosotros, para que los anuncios no se lleven el mérito de un correo. El resultado sale en la pantalla Ventas."],
+  email_flows: ["Email: automáticos", "Carrito abandonado, bienvenida y parecidos. Se guardan, pero no entran en el cálculo: salen porque alguien ya visitó la tienda."],
+  search: ["Google Search Console: todo", "Visitas que llegaron gratis desde Google. Se ven mes a mes en la pantalla Ventas y no cambian el resultado."],
+  search_brand: ["Google Search Console: solo la marca", "Separa a quien ya buscaba la tienda por su nombre de quien la descubre. Tampoco cambia el resultado."],
   trends: ["Búsquedas de la marca", "Ayuda a medir los anuncios de Google con el nombre de la tienda."],
 };
 const ZONE_SPEND = {

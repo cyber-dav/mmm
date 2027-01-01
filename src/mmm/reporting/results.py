@@ -24,7 +24,7 @@ from mmm.runs import GOOGLE, Run
 
 RESULTS = "results.json"
 # Raise it when the content changes, so that runs already made are read again.
-VERSION = 3
+VERSION = 4
 # Points of each curve, up to half again the highest spend seen.
 CURVE = np.linspace(0, 1.5, 31)
 VALUE = "valor"

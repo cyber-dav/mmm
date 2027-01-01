@@ -20,6 +20,7 @@ from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.advice import Advice, advice
 from mmm.optimization.profit import break_even
 from mmm.reporting import charts
+from mmm.reporting.email import email_facts
 from mmm.reporting.formats import brief, channel_name, compact, estimate, money, number, percent
 from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
@@ -84,6 +85,7 @@ def build_report(run: Run) -> str:
         "fit_chart": _fit(table, model),
         "backtest": _backtest(run.read_table("backtest.csv")),
         "sensitivity": _sensitivity(run.read_table("sensitivity.csv")),
+        "email": _email(run, config, model),
         "controls": _controls(config, model),
         "metadata": _metadata(run, config),
     }
@@ -426,6 +428,28 @@ def _sensitivity(result: pd.DataFrame | None) -> str:
         "<h3>Qué pasa con otros supuestos</h3>"
         f'<div class="scroll">{_table(header, rows, "text")}</div>'
     )
+
+
+def _email(run: Run, config: ClientConfig, model: PyMCMarketingMMM) -> str:
+    """Section about the campaigns by email, if the client gave them."""
+    found = email_facts(run, model)
+    if found is None:
+        return ""
+    if found["fiable"]:
+        ends = ("", "_minimo", "_maximo")
+        sold = estimate(*_moneys((found[f"ventas{end}"] for end in ends), config))
+        share = brief(*(percent(found[f"porcentaje{end}"], 1) for end in ends))
+        text = (
+            f"Las campañas de email trajeron {sold}: el {share} de todas las ventas. No llevan "
+            "ROAS, porque no se paga por anuncio, y ya están dentro de las ventas sin publicidad "
+            "de pago."
+        )
+    else:
+        text = (
+            "No concluyente: casi todos los envíos coinciden con promociones o campañas, y no se "
+            "puede saber cuál de las dos cosas vendió."
+        )
+    return f"<h2>Campañas de email</h2><p>{text}</p>"
 
 
 def _controls(config: ClientConfig, model: PyMCMarketingMMM) -> str:

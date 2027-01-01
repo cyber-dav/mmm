@@ -198,7 +198,7 @@ def propose_tests(
         recent = kept[-13:]
         level = float(recent[:, group].sum(axis=1).mean()) * weeks
         error = _spread(_gaps(kept, group, new, weeks)) * level
-        start = _quiet_start(after or last, weeks + SETTLE, country, commercial)
+        start = quiet_start(after or last, weeks + SETTLE, country, commercial)
         changed = [name for name, inside in zip(usable, group, strict=True) if inside]
         relative = None
         if expected_roas is not None and spend is not None:
@@ -420,7 +420,7 @@ def _spread(gaps: Array) -> float:
     return float(np.sqrt(np.mean(gaps**2)))
 
 
-def _quiet_start(
+def quiet_start(
     after: dt.date, weeks: int, country: str, commercial: Sequence[CommercialDateConfig]
 ) -> dt.date:
     """First Monday from which the whole test avoids campaigns, within half a year."""
