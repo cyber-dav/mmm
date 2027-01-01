@@ -12,7 +12,16 @@ Con esas formas conocidas, el rango mide 16 puntos con dos años de datos, 12 co
 
 Ocho tiendas: cuatro tipos y las semillas 801 y 802. Código en `notebooks/total_precision_trial.py`, resultados en `data/total_precision/`.
 
-DEV_TABLA
+| Cálculo | Anchura del rango | Contiene la verdad | Error del centro |
+|---|---|---|---|
+| Como ahora | 28 puntos | 5 de 8 | 34 % |
+| Cinco años de datos | 27 puntos | 5 de 8 | 36 % |
+| Búsquedas de la categoría | 29 puntos | 6 de 8 | 29 % |
+| Curva sin forma de S | 22 puntos | 4 de 8 | 54 % |
+| Dos quincenas sin ningún anuncio | 18 puntos | 7 de 8 | 11 % |
+| Quincenas a cero y al doble | 14 puntos | 7 de 8 | 12 % |
+| Todo apagado en unas zonas, 25 % de error | 16 puntos | 6 de 8 | 19 % |
+| Todo apagado en unas zonas, 18 % de error | 13 puntos | 6 de 8 | 16 % |
 
 - **Cinco años de datos** apenas ayudan con el cálculo actual, y el rango falla más.
 - **Suponer que la curva no tiene forma de S** estrecha el rango a base de fallar más. Descartado.
@@ -22,9 +31,18 @@ DEV_TABLA
 
 Cada canal gasta poco en unas quincenas y mucho en otras, durante 12 semanas y en un orden sorteado. El gasto total no cambia. 21 tiendas: siete tipos y las semillas 811 a 813.
 
-FINAL_TABLA
+| Cálculo | Anchura del rango | Contiene la verdad | Error del centro |
+|---|---|---|---|
+| Como ahora | 29 puntos | 18 de 21 | 25 % |
+| Quincenas a una cuarta parte y casi al doble | 25 puntos | 20 de 21 | 12 % |
+| Quincenas a cero y al doble | 18 puntos | 20 de 21 | 11 % |
+| Todo apagado en unas zonas, 25 % de error | 16 puntos | 19 de 21 | 15 % |
+| **Quincenas a cero y al doble, y zonas** | 12 puntos | 20 de 21 | 11 % |
 
-FINAL_TEXTO
+- **Las dos pruebas juntas** dejan el rango en menos de la mitad y fallan menos que hoy. Una tienda típica pasa de «entre el 21 y el 50 %» a «entre el 20 y el 33 %», con la verdad en el 26 %.
+- **Las quincenas suaves ayudan poco.** Hace falta apagar.
+- El rango del ROAS de Meta y Google también se estrecha: el máximo pasa de 6,6 a 3,3 veces el mínimo.
+- El siguiente euro sigue fallando si hay demanda oculta: contiene la verdad en el 79 % de los casos, frente al 71 % de hoy.
 
 Coste en las 12 semanas: un 3,8 % menos de ventas si los canales se apagan y un 2,1 % si bajan a una cuarta parte. En 70 tiendas, el gasto queda casi igual.
 
@@ -36,7 +54,7 @@ Coste en las 12 semanas: un 3,8 % menos de ventas si los canales se apagan y un 
 
 Seis tiendas que mandan más correos en las promociones. Las campañas entran como un factor más, sin ROAS. El rango contiene la verdad en 5 de 6 y el centro se queda corto un 20 %. El total de la publicidad no cambia por contarlas.
 
-EMAIL_PROMO
+Si solo se mandan correos en las promociones, el rango del email se ensancha mucho (en cuatro tiendas, el centro fue del 48 al 98 % de la verdad, y una quedó fuera). La lectura se marca como no fiable.
 
 Los correos automáticos quedan fuera: los provocan las visitas y las compras.
 

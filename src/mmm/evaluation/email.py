@@ -14,7 +14,7 @@ from mmm.models.base import LEVEL, BaseMMM, interval
 
 # Part of the ups and downs of the emails that the promotions and the calendar already
 # explain. Above it, nobody can tell which of them sold.
-MAX_EXPLAINED = 0.8
+MAX_EXPLAINED = 0.7
 
 
 def email_reading(
