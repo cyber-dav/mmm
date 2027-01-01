@@ -4,6 +4,7 @@ import csv
 import datetime as dt
 import io
 import re
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -11,13 +12,41 @@ import pandas as pd
 from mmm.ingest.schema import DataError
 
 EMPTY = {"", "-", "--", "nan"}
+MAX_UNZIPPED = 100 * 1024 * 1024
 
 
 def read_rows(path: Path) -> list[list[str]]:
     """Read a CSV or Excel file as text rows, detecting encoding and separator."""
     raw = path.read_bytes()
     if raw.startswith(b"PK"):
-        return _excel_rows(raw, path.name)
+        return _only_sheet(_sheets(raw, path.name), path.name)
+    return _text_rows(raw, path.name)
+
+
+def read_tables(path: Path) -> list[list[list[str]]]:
+    """Every table of a file: the sheets of an Excel, or the CSV files inside a ZIP."""
+    raw = path.read_bytes()
+    if not raw.startswith(b"PK"):
+        return [_text_rows(raw, path.name)]
+    if not is_bundle(raw):
+        return list(_sheets(raw, path.name).values())
+    with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+        inside = [item for item in bundle.infolist() if item.filename.lower().endswith(".csv")]
+        if sum(item.file_size for item in inside) > MAX_UNZIPPED:
+            raise DataError(f"{path.name}: el contenido del ZIP es demasiado grande")
+        return [_text_rows(bundle.read(item), path.name) for item in inside if item.file_size]
+
+
+def is_bundle(raw: bytes) -> bool:
+    """Whether it is a ZIP with files, and not an Excel, which is also a ZIP inside."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+            return "[Content_Types].xml" not in bundle.namelist()
+    except zipfile.BadZipFile:
+        return False
+
+
+def _text_rows(raw: bytes, name: str) -> list[list[str]]:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         text = raw.decode("utf-16")
     else:
@@ -27,14 +56,14 @@ def read_rows(path: Path) -> list[list[str]]:
             text = raw.decode("cp1252")
     lines = text.splitlines()
     if not lines:
-        raise DataError(f"El archivo {path.name} está vacío")
+        raise DataError(f"El archivo {name} está vacío")
     # The separator is the one that splits the widest line into most columns.
     separator = max(";\t,", key=lambda sep: max(line.count(sep) for line in lines[:20]))
     return [[cell.strip() for cell in row] for row in csv.reader(lines, delimiter=separator)]
 
 
-def _excel_rows(raw: bytes, name: str) -> list[list[str]]:
-    """Rows of the only sheet with data. Several of them would be a guess, so they raise."""
+def _sheets(raw: bytes, name: str) -> dict[str, list[list[str]]]:
+    """Rows of each sheet with data."""
     from openpyxl import load_workbook
 
     try:
@@ -51,6 +80,11 @@ def _excel_rows(raw: bytes, name: str) -> list[list[str]]:
             sheets[sheet.title] = [row[:width] for row in rows]
     if not sheets:
         raise DataError(f"El archivo {name} está vacío")
+    return sheets
+
+
+def _only_sheet(sheets: dict[str, list[list[str]]], name: str) -> list[list[str]]:
+    """The only sheet with data. Several of them would be a guess, so they raise."""
     if len(sheets) > 1:
         raise DataError(
             f"{name}: tiene datos en varias hojas ({', '.join(sheets)}). Deja solo la que quieres "

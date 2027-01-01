@@ -9,9 +9,9 @@ from pathlib import Path
 from mmm.config import ExtraKind, SourceConfig, save_config
 from mmm.features.design import CALENDAR
 from mmm.ingest.build import Dataset, build_dataset
-from mmm.ingest.extras import find_header
+from mmm.ingest.extras import extra_rows, find_header
 from mmm.ingest.platforms import describe_export, read_export
-from mmm.ingest.readers import read_rows
+from mmm.ingest.readers import is_bundle, read_rows
 from mmm.ingest.schema import DATE, OPTIONAL_METRICS, DataError
 from mmm.synthetic import generate
 from mmm.web.forms import (
@@ -185,7 +185,7 @@ class Workspace:
         _reject_spreadsheet(content)
         name = self.store(client, kind, content, _suffix(content))
         try:
-            rows = read_rows(self.raw / client / name)
+            rows = extra_rows(kind, self.raw / client / name)
         except DataError as error:
             raise FormError(str(error).replace(name, original)) from error
         at = find_header(kind, rows)
@@ -260,7 +260,9 @@ def _reject_spreadsheet(content: bytes) -> None:
 
 
 def _suffix(content: bytes) -> str:
-    return ".xlsx" if content.startswith(b"PK") else ".csv"
+    if not content.startswith(b"PK"):
+        return ".csv"
+    return ".zip" if is_bundle(content) else ".xlsx"
 
 
 def fingerprint(form: ClientForm) -> str:

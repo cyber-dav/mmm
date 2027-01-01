@@ -1,5 +1,7 @@
 import io
+import zipfile
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -301,3 +303,99 @@ def test_excel_with_two_sheets_is_not_guessed(tmp_path: Path) -> None:
             pd.DataFrame({"Fecha": DAYS, "Ventas": 1}).to_excel(writer, sheet_name=name)
     with pytest.raises(DataError, match="varias hojas"):
         space.add_sales(form.client, "x.xlsx", book.getvalue())
+
+
+def search(days: list[str], clicks: int) -> str:
+    rows = [f"{day},{clicks},{clicks * 10},10%,3.2" for day in days]
+    return "\n".join(["Date,Clicks,Impressions,CTR,Position", *rows])
+
+
+def bundle(tables: dict[str, str]) -> bytes:
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, "w") as file:
+        for name, text in tables.items():
+            file.writestr(name, text)
+    return raw.getvalue()
+
+
+def search_console(tmp_path: Path, **contents: bytes | str) -> Any:
+    folder = tmp_path / "tienda"
+    folder.mkdir(parents=True, exist_ok=True)
+    extras = []
+    for kind, content in contents.items():
+        raw = content.encode() if isinstance(content, str) else content
+        (folder / f"{kind}.dat").write_bytes(raw)
+        extras.append({"kind": kind, "file": f"{kind}.dat"})
+    return extras
+
+
+def test_search_console_splits_brand_from_the_rest(tmp_path: Path) -> None:
+    queries = "Top queries,Clicks,Impressions,CTR,Position\nzapatos,5,9,1%,2"
+    total = bundle({"Queries.csv": queries, "Dates.csv": search(TEXT, 10)})
+    contents = search_console(tmp_path, search=total, search_brand=search(TEXT, 4))
+    table = build(tmp_path, {}, extras=contents).table
+    assert table["seo_marca_clics"].tolist() == [28.0] * 4
+    assert table["seo_generico_clics"].tolist() == [42.0] * 4
+    assert table["seo_generico_impresiones"].tolist() == [420.0] * 4
+
+
+def test_search_console_only_keeps_16_months(tmp_path: Path) -> None:
+    late = [day for day in TEXT if day >= "2024-01-10"]
+    contents = search_console(tmp_path, search=search(late, 10))
+    dataset = build(tmp_path, {}, extras=contents)
+    assert dataset.table["seo_clics"].isna().tolist() == [True, True, False, False]
+    assert not dataset.has_errors
+    assert {"search_coverage", "search_split"} <= codes(dataset)
+
+
+@pytest.mark.parametrize(
+    ("total", "brand", "message"),
+    [
+        (search(TEXT, 4), search(TEXT, 10), "cambiados"),
+        (search(TEXT, 4), search(TEXT, 4), "iguales"),
+        (search(TEXT[::7], 4), search(TEXT, 2), "no va por días"),
+        (bundle({"Queries.csv": "Query,Clicks\na,1", "B.csv": "Page,Clicks\nb,1"}), "", "fechas"),
+    ],
+)
+def test_wrong_search_console_files(
+    tmp_path: Path, total: bytes | str, brand: str, message: str
+) -> None:
+    contents = {"search": total} | ({"search_brand": brand} if brand else {})
+    with pytest.raises(DataError, match=message):
+        build(tmp_path, {}, extras=search_console(tmp_path, **contents))
+
+
+def test_automatic_emails_go_apart_and_the_claimed_sales_together(tmp_path: Path) -> None:
+    campaigns = {"Send date": ["2024-01-10"], "Total recipients": [500], "Conversion value": [90]}
+    flows = pd.DataFrame(
+        [(day, name, 5, 2.5) for day in TEXT for name in ("Carrito", "Bienvenida")],
+        columns=["Day", "Flow Name", "Delivered", "Conversion value"],
+    )
+    table = build(tmp_path, {"emails": campaigns, "email_flows": flows}).table
+    assert table["correos_automaticos"].tolist() == [70.0] * 4
+    assert table["correos_enviados"].sum() == 500
+    assert table["email_valor"].sum() == pytest.approx(90 + 4 * 35)
+
+
+def test_automatic_emails_by_month_are_refused(tmp_path: Path) -> None:
+    rows = {"Day": ["2024-01-01", "2024-02-01", "2024-03-01"], "Delivered": [5, 6, 7]}
+    with pytest.raises(DataError, match="Daily"):
+        build(tmp_path, {"email_flows": rows})
+
+
+def test_search_console_zip_from_the_page(tmp_path: Path) -> None:
+    space = Workspace(tmp_path)
+    client = space.create("Tienda", "ES", "EUR").client
+    text = "Fecha,Clics,Impresiones,CTR,Posición\n2024-01-01,1,2,50%,1"
+    content = bundle({"Consultas.csv": "Consultas principales,Clics\na,1", "Fechas.csv": text})
+    extra = space.add_extra(client, "search", "rendimiento.zip", content)
+    assert extra.file.endswith(".zip")
+    roles = {column.column: column.role for column in extra.columns if column.role}
+    assert roles == {"Fecha": "fecha", "Clics": "clics", "Impresiones": "impresiones"}
+    book = io.BytesIO()
+    with pd.ExcelWriter(book) as writer:
+        for name in ("Consultas", "Fechas"):
+            frame = pd.DataFrame({name[:-1]: ["2024-01-01"], "Clics": [1], "Impresiones": [2]})
+            frame.to_excel(writer, sheet_name=name, index=False)
+    extra = space.add_extra(client, "search", "rendimiento.xlsx", book.getvalue())
+    assert extra.columns[0].column == "Fecha"
