@@ -1,6 +1,6 @@
 // Pages to load the data and calculate, and the way from one page to another.
-import { view, crumb, toast, CHANNELS, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
-import { morePart, connectPart } from "./sources.js";
+import { view, crumb, toast, CHANNELS, FREE, FREE_FILES, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
+import { morePart, freePart, connectPart } from "./sources.js";
 import { guideBox, ownFile, addColumns, spendGuide, overview } from "./guides.js";
 import { SCREENS } from "./screens.js";
 
@@ -95,7 +95,7 @@ function newClient() {
 
 // Buttons to choose channels. The list changes in place.
 function channelPicker(chosen, changed) {
-  const box = h("div", { className: "chips" });
+  const box = h("div", { className: "stack" });
   const draw = () => {
     const other = h("input", { placeholder: "Otro canal", "aria-label": "Otro canal", maxLength: 40, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } } });
     const add = () => {
@@ -104,14 +104,17 @@ function channelPicker(chosen, changed) {
       if (!chosen.includes(name)) { chosen.push(name); changed(name, true); }
       draw();
     };
-    box.replaceChildren(...[...new Set([...Object.keys(CHANNELS), ...chosen])].map((name) => {
+    const chip = (name) => {
       const on = chosen.includes(name);
       return h("button", { type: "button", className: "chip", "aria-pressed": String(on), onclick: () => {
         if (on) chosen.splice(chosen.indexOf(name), 1); else chosen.push(name);
         changed(name, !on);
         draw();
       } }, icon(on ? "check" : "plus"), label(name));
-    }), h("span", { className: "other" }, other, h("button", { type: "button", onclick: add }, "Añadir")));
+    };
+    const paid = [...new Set([...Object.keys(CHANNELS), ...chosen])].filter((name) => !FREE[name]);
+    box.replaceChildren(h("div", { className: "chips" }, paid.map(chip), h("span", { className: "other" }, other, h("button", { type: "button", onclick: add }, "Añadir"))),
+      h("div", {}, h("h3", {}, "Canales sin pagar anuncios"), h("p", { className: "soft small" }, "No tienen ROAS ni presupuesto. Sirven para no dar a los anuncios ventas que vienen de un correo o de una búsqueda.")), h("div", { className: "chips" }, Object.keys(FREE).map(chip)));
   };
   draw();
   return box;
@@ -270,6 +273,7 @@ function dropSource(state, platform) {
 
 // Where the spend of a channel comes from, or null if it is missing.
 function origin(form, name) {
+  if (FREE[name]) return FREE_FILES[name].some((kind) => form.extras[kind]) ? "En sus propios archivos, sin gasto" : null;
   if (form.sources[name]) return `Informe de ${PLATFORMS[name]}`;
   const column = form.sales?.columns.find((role) => role.kind === "gasto" && identifier(role.name) === name);
   if (column) return `Columna «${column.column}» del archivo de ventas`;
@@ -278,16 +282,16 @@ function origin(form, name) {
 }
 
 // Channels whose spend goes in a column of the sales file.
-const byColumn = (form) => form.channels.filter((name) => !PLATFORMS[name] && !(["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads")));
+const byColumn = (form) => form.channels.filter((name) => !PLATFORMS[name] && !FREE[name] && !(["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads")));
 
 function channelsPart(state) {
   const { form } = state;
   if (!form.channels.length) return null;
-  return card(h("h2", {}, "Gasto de cada canal"), h("ul", { className: "origins" }, form.channels.map((name) => {
+  return card(h("h2", {}, "De dónde sale cada canal"), h("ul", { className: "origins" }, form.channels.map((name) => {
     const from = origin(form, name);
     const inside = ["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads");
     return h("li", { className: from ? "" : "missing" }, icon(from ? "check" : "circle-alert"), h("div", {}, h("strong", {}, label(name)),
-      h("p", { className: "soft small" }, from ?? (PLATFORMS[name] ? "Falta. Sube su informe aquí arriba." : inside
+      h("p", { className: "soft small" }, from ?? (PLATFORMS[name] ? "Falta. Sube su informe aquí arriba." : FREE[name] ? "Falta. Sube su archivo aquí arriba." : inside
         ? "Falta. Sale del informe de Google, si el nombre de sus campañas lo dice. Si no, añade una regla en sus «Más opciones y ayuda»."
         : `Falta. Añade al archivo de ventas una columna «${name}_gasto» con lo gastado cada día.`), !from && byColumn(form).includes(name) ? spendGuide(name) : null)));
   })));
@@ -407,13 +411,14 @@ async function dataPage(state, body, wanted) {
         channelPicker(state.form.channels, (name, on) => {
           if (!on) {
             delete state.form.sources[name];
+            for (const kind of FREE_FILES[name] ?? []) delete state.form.extras[kind];
             for (const role of state.form.sales?.columns ?? []) if (role.kind === "gasto" && identifier(role.name) === name) role.kind = "no";
           } else for (const role of state.form.sales?.columns ?? []) if (role.kind === "no" && role.name && identifier(role.name) === name) role.kind = "gasto";
           save(state);
           status();
         })), clientPart(state, draw)],
       archivos: () => [card(overview(state.form, byColumn(state.form))), salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
-        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), channelsPart(state), morePart(state, draw), CONNECTIONS ? connectPart(state, draw) : null],
+        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), freePart(state, draw), channelsPart(state), morePart(state, draw), CONNECTIONS ? connectPart(state, draw) : null],
       preguntas: () => [card(h("div", {}, h("h2", {}, "Lo que no cuentan los archivos"), h("p", { className: "soft" }, "Son los motivos más habituales de un resultado equivocado. Si no sabes algo, dilo: es mejor que adivinar.")),
         Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw), marginPart(state), testsPart(state, draw)],
       revisar: () => [result],

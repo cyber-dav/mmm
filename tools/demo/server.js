@@ -245,7 +245,7 @@ const { fetch, location } = await (async () => {
       const fresh = copy(data.form.sources[kind]);
       form.sources[kind] = { ...fresh, rules: form.sources[kind]?.rules ?? fresh.rules };
     }
-    if (["sales", "meta_ads", "google_ads"].includes(kind)) tidy(form);
+    if (["sales", "meta_ads", "google_ads"].includes(kind) || kind.startsWith("extra-")) tidy(form);
     return show(client);
   }
 
@@ -278,7 +278,7 @@ const { fetch, location } = await (async () => {
   function tidy(form) {
     const exported = fed(form);
     for (const role of spent(form)) if (exported.includes(identifier(role.name))) role.kind = "no";
-    form.channels = [...new Set([...form.channels, ...exported, ...spent(form).map((role) => family(identifier(role.name)))])];
+    form.channels = [...new Set([...form.channels, ...exported, ...spent(form).map((role) => family(identifier(role.name))), ...Object.keys(FREE_FILES).filter((name) => FREE_FILES[name].some((kind) => form.extras[kind]))])];
   }
 
   function advance(shop) {
@@ -318,7 +318,10 @@ const { fetch, location } = await (async () => {
     }
     const found = [...fed(form), ...spent(form).map((role) => family(identifier(role.name)))];
     if (!found.length) throw new Problem("Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué columnas del archivo de ventas son gasto");
-    const missing = form.channels.filter((name) => !found.includes(name));
+    for (const [name, kinds] of Object.entries(FREE_FILES)) {
+      if (form.channels.includes(name) && !kinds.some((kind) => form.extras[kind])) throw new Problem(`Falta el archivo de ${label(name)}. Súbelo en el paso Archivos o quita ese canal en el paso Canales`);
+    }
+    const missing = form.channels.filter((name) => !found.includes(name) && !FREE[name]);
     if (missing.length) {
       throw new Problem(`Falta el gasto de ${missing.map(label).join(" y ")}. Sube su informe o añade su gasto como una columna del archivo de ventas. Si no se usa, quítalo en el paso Canales`);
     }

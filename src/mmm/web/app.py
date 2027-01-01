@@ -240,7 +240,7 @@ class Api:
             source.exchange_rate_original = name
         else:
             raise FormError("Tipo de archivo desconocido")
-        if kind.removeprefix("more-") in ("sales", "meta_ads", "google_ads"):
+        if kind.removeprefix("more-") in ("sales", "meta_ads", "google_ads") or "extra-" in kind:
             tidy(form)
         self.space.save(form)
 

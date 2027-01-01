@@ -1,5 +1,5 @@
 // How to get each file: period, detail, breakdown, columns, steps and what to check.
-import { h, icon, list, label, toast } from "./core.js";
+import { h, icon, list, label, FREE_FILES } from "./core.js";
 
 // Meta only keeps 37 months, so every file starts on the first day of the month 36 months ago.
 const today = new Date();
@@ -101,14 +101,46 @@ export const GUIDES = {
     check: [CUT, "La suma de los canales de venta se acerca a las ventas del archivo principal."], note: UNTRIED,
   },
   emails: {
-    detail: "Una fila por envío o por día.", breakdown: "Por campaña, con la fecha de envío.", brief: "Fecha de envío y número de destinatarios",
-    columns: [["Fecha de envío", "Sitúa el envío en su día.", YES], ["Total de destinatarios", "Mide el tamaño del envío.", YES]],
-    steps: ["En Klaviyo, entra en Campañas.", "Abre el menú de los tres puntos, Opciones, y pulsa Exportar análisis.", "Elige las mismas fechas que en las ventas y los canales que uses: correo, SMS o WhatsApp.",
-      "Pulsa Exportar y sube el archivo tal cual.", "Si usas otra herramienta, prepara un archivo con dos columnas, «fecha» y «correos», con los enviados cada día."],
-    sample: "Fecha y hora de envío de mensaje,Total de destinatarios\n2026-11-03 10:00:00,18250\n2026-11-10 10:00:00,18410",
+    detail: "Una fila por envío.", breakdown: "Por campaña, con la fecha de envío.", brief: "Fecha de envío, destinatarios y ventas atribuidas",
+    columns: [["Fecha de envío", "Sitúa el envío en su día.", YES], ["Total de destinatarios", "Mide el tamaño del envío.", YES], ["Valor de conversión", "Son las ventas que se atribuye la herramienta. Solo sirven para comparar.", NO]],
+    steps: ["En Klaviyo, entra en Campañas (Campaigns).", "Abre el menú de los tres puntos, Opciones, y pulsa Exportar análisis. Si salen dos, no uses la que dice «heredadas» o «legacy».", "Pon las mismas fechas que en las ventas y elige solo el canal Email. Los SMS se descargan aparte.",
+      "No marques las variantes A/B, para no contar dos veces el mismo envío. Como métrica de conversión, elige Placed Order.", "Pulsa Exportar y sube el archivo tal cual."],
+    sample: "Fecha y hora de envío de mensaje,Total de destinatarios,Valor de conversión\n2026-11-03 10:00:00,18250,2140.00\n2026-11-10 10:00:00,18410,1985.50",
     check: ["Aparecen los envíos grandes que recuerdas, como los de Black Friday.", "No hay direcciones de correo. Solo hacen falta los totales."],
-    trouble: ["Los correos automáticos, como el de bienvenida, no salen en esta descarga. No pasa nada: casi no cambian de una semana a otra."],
+    trouble: ["Con Brevo: entra en Marketing > Statistics, elige el periodo y pulsa Export junto a Email campaigns. No trae las ventas.", "Con otra herramienta: prepara un archivo con las columnas «fecha» y «correos», una fila por envío. Si tienes las ventas que se atribuye, añádelas como «ingresos»."],
+    note: "Pasos según la ayuda oficial de Klaviyo y Brevo. No los hemos probado con una cuenta real.",
+  },
+  email_flows: {
+    detail: "Una fila por día.", breakdown: "Por día (Daily). Es obligatorio.", brief: "Correos entregados y ventas atribuidas",
+    columns: [["Día", "Sitúa los envíos en su fecha.", YES], ["Entregados", "Mide cuántos correos automáticos salieron.", YES], ["Valor de conversión", "Son las ventas que se atribuye la herramienta. Solo sirven para comparar.", NO]],
+    steps: ["En Klaviyo, entra en Flujos (Flows).", "Abre Opciones y pulsa Exportar análisis. Hace falta ser propietario, administrador o analista de la cuenta.", "Pon las mismas fechas que en las ventas.",
+      "Marca la opción de agrupar por día, semana o mes, y elige por día (Daily).", "No marques las variantes A/B. Como métrica de conversión, elige Placed Order.", "Pulsa Exportar y sube el archivo tal cual."],
+    sample: "Día,Entregados,Valor de conversión\n2026-11-01,412,610.00\n2026-11-02,398,575.25",
+    check: ["Hay filas de todos los días, no una por semana o por mes."], trouble: ["Con Brevo no hemos encontrado una descarga por día. Deja este archivo sin subir."],
     note: "Pasos según la ayuda oficial de Klaviyo. No los hemos probado con una cuenta real.",
+  },
+  search: {
+    period: "Los últimos 16 meses, que es todo lo que guarda Google. Descárgalo cada pocos meses y conserva los archivos viejos: lo anterior no se puede recuperar.",
+    format: "El ZIP que descarga Search Console, sin abrirlo. También se lee el CSV de fechas.",
+    detail: "Una fila por día.", breakdown: "Por día, sin filtros.", brief: "Clics e impresiones",
+    columns: [["Fecha", "Sitúa las búsquedas en su día.", YES], ["Clics", "Son las visitas que llegaron gratis desde Google.", YES], ["Impresiones", "Son las veces que la tienda salió en los resultados.", YES]],
+    steps: ["Entra en search.google.com/search-console y elige la web de la tienda. Si hay una propiedad de dominio, mejor esa, porque incluye todas las direcciones.", "Abre Rendimiento > Resultados de búsqueda.", "En el filtro de fechas, elige 16 meses.",
+      "Marca Clics totales e Impresiones totales, y deja el gráfico por días.", "Si la tienda vende en un solo país, añade el filtro País. Úsalo también en el archivo de la marca.", "Pulsa Exportar > CSV. Se descarga un ZIP: súbelo tal cual."],
+    sample: "Fecha,Clics,Impresiones\n2026-11-01,312,9450\n2026-11-02,298,9120",
+    check: ["El gráfico va por días, no por semanas ni por meses.", "No hay ningún filtro puesto, salvo el del país."],
+    note: "Pasos según la ayuda oficial de Google. No los hemos probado con un archivo real.",
+  },
+  search_brand: {
+    period: "Las mismas fechas que el archivo anterior: los últimos 16 meses.",
+    format: "El ZIP que descarga Search Console, sin abrirlo. También se lee el CSV de fechas.",
+    detail: "Una fila por día.", breakdown: "Por día, solo con las búsquedas de la marca.", brief: "Clics e impresiones de la marca",
+    columns: [["Fecha", "Sitúa las búsquedas en su día.", YES], ["Clics", "Son las visitas de quien buscó la tienda por su nombre.", YES], ["Impresiones", "Son las veces que la tienda salió en esas búsquedas.", YES]],
+    steps: ["Sin salir del informe anterior, pulsa Agregar filtro > Consulta.", "Elige Consultas de marca y pulsa Aplicar.", "Comprueba que el gráfico empieza en la misma fecha que antes.",
+      "Si esa opción no sale o empieza más tarde, usa «Consultas que contienen» y escribe el nombre de la tienda.", "Exporta igual que antes y súbelo aquí."],
+    sample: "Fecha,Clics,Impresiones\n2026-11-01,120,610\n2026-11-02,115,588",
+    check: ["Los clics son menos que en el archivo sin filtro.", "Los dos archivos tienen el mismo país y las mismas fechas."],
+    trouble: ["Si la gente escribe el nombre de varias formas, usa «Personalizado (expresión regular)» y sepáralas con una barra: mitienda|mi tienda.", "No hace falta descargar las búsquedas sin marca: la aplicación las calcula restando."],
+    note: "Pasos según la ayuda oficial de Google. El filtro de marca es nuevo y no sale en todas las webs. No los hemos probado con un archivo real.",
   },
   trends: {
     detail: "Una fila por semana. Es la única excepción: Google Trends no da días para periodos largos.", breakdown: "País donde vende la tienda.", brief: "Interés de búsqueda, de 0 a 100",
@@ -151,7 +183,7 @@ export function guide(kind) {
   const about = GUIDES[kind];
   const [head, ...rows] = about.sample.split("\n").map((line) => line.split(","));
   return h("div", { className: "guide stack" },
-    h("dl", {}, [["Periodo", PERIOD], ["Detalle", about.detail], ["Desglose", about.breakdown], ["Formato", "CSV. También se lee un Excel con una sola hoja."]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))),
+    h("dl", {}, [["Periodo", about.period ?? PERIOD], ["Detalle", about.detail], ["Desglose", about.breakdown], ["Formato", about.format ?? "CSV. También se lee un Excel con una sola hoja."]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))),
     part("Columnas que tiene que traer", sheet(["Columna", "Para qué sirve", "¿Hace falta?"], about.columns, "words")),
     part("Cómo sacarlo, paso a paso", h("ol", { className: "help" }, about.steps.map((step) => h("li", {}, step)))),
     about.query ? part("Texto para pegar en Shopify", h("pre", { className: "query" }, about.query), copy(about.query)) : null,
@@ -187,19 +219,22 @@ export const addColumns = (channels) => h("details", {}, h("summary", {}, "Cómo
   sheet(["Columna", "Qué poner", "¿Hace falta?"], [...channels.map((name) => [`${name}_gasto`, BY_DAY, YES]),
     ["sin_stock", "Qué parte del catálogo estaba agotada: 0,2 si faltaba el 20 %. Sale del historial de inventario. Si solo sabes las fechas, dilo en el paso Preguntas.", NO],
     ["precio_medio", "Precio medio de venta, si habéis subido o bajado precios. Al subirlo, elige «Otro dato que influye».", NO],
-    ["web_visitas", "Visitas que llegan sin pagar, desde buscadores. Sale de Google Analytics, con fecha y sesiones del canal Organic Search. Solo si tienes todo el periodo.", NO]], "words")));
+    ["web_visitas", "Visitas que llegan sin pagar, desde buscadores. Sale de Google Analytics, con fecha y sesiones del canal Organic Search. Solo si tienes todo el periodo y no usas Search Console.", NO]], "words")));
 
 const CHECKS = ["Usa las mismas fechas de inicio y de fin en todos los archivos.", "Pide siempre los datos por día. Un total por mes no sirve.", "No dejes fuera campañas pausadas, eliminadas ni cuentas antiguas: su gasto también vendió.",
   "El gasto de un canal va en un solo sitio, en su informe o en el archivo de ventas, para no contarlo dos veces.", "No hace falta ningún dato personal. No subas nombres, correos ni direcciones."];
-const NAMES_OF_FILES = { sales: "Ventas de la tienda", meta_ads: "Meta Ads", google_ads: "Google Ads", regions: "Ventas por zona", customers: "Clientes nuevos y los que repiten", profit: "Coste y beneficio", sales_channels: "Ventas por canal de venta", emails: "Correos y mensajes", trends: "Búsquedas de la marca" };
+const NAMES_OF_FILES = { sales: "Ventas de la tienda", meta_ads: "Meta Ads", google_ads: "Google Ads", regions: "Ventas por zona", customers: "Clientes nuevos y los que repiten", profit: "Coste y beneficio", sales_channels: "Ventas por canal de venta", emails: "Email: campañas", email_flows: "Email: automáticos", search: "Search Console: todo", search_brand: "Search Console: solo la marca", trends: "Búsquedas de la marca" };
 
 /** What this client needs, at a glance. */
 export function overview(form, columns) {
   const row = (kind, ready, needed) => [h("strong", {}, NAMES_OF_FILES[kind]), GUIDES[kind].brief, GUIDES[kind].detail.split(/[.:,] ?/)[0], GUIDES[kind].breakdown.replace(/\.$/, "").split(":")[0], ready ? "Subido" : needed ? "Falta" : "Opcional"];
   const required = ["sales", ...["meta_ads", "google_ads"].filter((name) => form.channels.includes(name) || form.sources[name])];
   const rows = required.map((kind) => row(kind, kind === "sales" ? form.sales : form.sources[kind], true));
+  // One of the two files of each of these channels is enough.
+  const free = Object.entries(FREE_FILES).filter(([name]) => form.channels.includes(name));
+  for (const [, kinds] of free) rows.push(...kinds.map((kind, i) => { const line = row(kind, form.extras[kind], true); return !form.extras[kind] && (i || kinds.some((other) => form.extras[other])) ? [...line.slice(0, -1), GOOD] : line; }));
   if (columns.length) rows.push([h("strong", {}, columns.map(label).join(", ")), "Gasto", "Una fila por día", "Una columna por canal, dentro del archivo de ventas", columns.every((name) => form.sales?.columns.some((role) => role.kind === "gasto" && role.column.toLowerCase().includes(name))) ? "Subido" : "Falta"]);
-  const extra = Object.keys(NAMES_OF_FILES).filter((kind) => !["sales", "meta_ads", "google_ads"].includes(kind)).map((kind) => row(kind, form.extras[kind], false));
+  const extra = Object.keys(NAMES_OF_FILES).filter((kind) => !["sales", "meta_ads", "google_ads", ...free.flatMap(([, kinds]) => kinds)].includes(kind)).map((kind) => row(kind, form.extras[kind], false));
   const head = ["Archivo", "Métricas", "Detalle", "Desglose", "Estado"];
   return [h("div", {}, h("h2", {}, "Qué archivos hacen falta"), h("p", { className: "soft" }, `Todo se sube en CSV. Pide los datos del ${spoken(firstDay)} al ${spoken(lastDay)}. Si no hay tanta historia, al menos dos años.`)),
     sheet(head, rows, "words"), h("details", {}, h("summary", {}, "Archivos opcionales que afinan el resultado"), sheet(head, extra, "words")),

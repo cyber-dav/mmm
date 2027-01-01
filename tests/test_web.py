@@ -205,6 +205,28 @@ def test_chosen_channels_need_their_spend(web: TestClient) -> None:
     assert web.post(f"{path}/check").json()["ok"]
 
 
+def test_email_and_free_searches_need_a_file_and_no_spend(web: TestClient) -> None:
+    client = new(web)
+    upload(web, client, "sales", sales())
+    state = web.get(f"/api/clients/{client}").json()
+    state["form"]["channels"].append("email")
+    web.put(f"/api/clients/{client}", json=state["form"])
+    refused = web.post(f"/api/clients/{client}/check").json()["error"]
+    assert "Falta el archivo de Email" in refused
+
+    days = pd.date_range("2023-01-02", periods=800, freq="D")
+    sent = "\n".join(
+        ["fecha,correos", *(f"{day:%Y-%m-%d},{500 + i % 7}" for i, day in enumerate(days))]
+    )
+    upload(web, client, "extra-emails", sent.encode())
+    assert web.post(f"/api/clients/{client}/check").json()["ok"]
+
+    found = "\n".join(["Fecha,Clics,Impresiones", *(f"{d:%Y-%m-%d},{9 + d.day},99" for d in days)])
+    channels = upload(web, client, "extra-search", found.encode()).json()["form"]["channels"]
+    assert "search_console" in channels
+    assert web.post(f"/api/clients/{client}/check").json()["ok"]
+
+
 def test_answers_warn_and_reach_the_calculation(web: TestClient, tmp_path: Path) -> None:
     client = new(web)
     path = f"/api/clients/{client}"
