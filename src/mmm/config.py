@@ -129,8 +129,14 @@ class ExtraConfig(StrictModel):
     date_format: str | None = None
 
 
+# Name given, in an experiment, to all the paid channels changed at once.
+ALL_CHANNELS = "todos"
+
+
 class ExperimentConfig(StrictModel):
-    """Result of an incrementality experiment (lift test) on one channel.
+    """Result of an incrementality experiment (lift test) on one channel, or on all of them.
+
+    With ``ALL_CHANNELS`` as the channel, ``spend`` is the sum of what all of them spend.
 
     Amounts are per period of the model: weekly money if the model is weekly.
     """
@@ -247,11 +253,13 @@ class ClientConfig(StrictModel):
                     raise ValueError(
                         f"El archivo {source.file} usa un canal sin definir: {channel}"
                     )
+        if ALL_CHANNELS in self.channel_names:
+            raise ValueError(f"Un canal no se puede llamar «{ALL_CHANNELS}»")
         kinds = [extra.kind for extra in self.extras]
         if len(kinds) != len(set(kinds)):
             raise ValueError("Hay varios archivos del mismo tipo en «extras». Usa «more_files»")
         for experiment in self.experiments:
-            if experiment.channel not in self.channel_names:
+            if experiment.channel not in {*self.channel_names, ALL_CHANNELS}:
                 raise ValueError(
                     f"Hay un experimento de un canal sin definir: {experiment.channel}"
                 )

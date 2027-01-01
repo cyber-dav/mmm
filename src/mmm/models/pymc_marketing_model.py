@@ -12,13 +12,13 @@ import xarray as xr
 from pymc_extras.prior import Prior
 from pymc_marketing.mmm import MMM, HillSaturation
 
-from mmm.config import ClientConfig
+from mmm.config import ALL_CHANNELS, ClientConfig
 from mmm.features.design import AFTER, BEFORE, Design
 from mmm.features.transforms import adstock, geometric_weights, weibull_weights
 from mmm.ingest.schema import DATE, GEO, SALES, SPEND, DataError, media_column
 from mmm.models.adstock import PerChannelAdstock
 from mmm.models.base import LEVEL, Array, BaseMMM, interval
-from mmm.models.media_cap import CappedMMM
+from mmm.models.media_cap import CappedMMM, add_total_measure
 from mmm.models.priors import DIP_SIGMA, FACTOR_SIGMA, PRIOR_SETS
 from mmm.models.saturation import ConcaveHill, HalfLogistic, saturate
 
@@ -98,8 +98,9 @@ class PyMCMarketingMMM(BaseMMM):
         )
         inputs, sales = self._inputs(table), table[SALES].reset_index(drop=True)
         self._engine.build_model(inputs, sales)
-        if self.config.experiments:
-            self._engine.add_lift_test_measurements(self._lift_tests())
+        if len(tests := self._lift_tests()):
+            self._engine.add_lift_test_measurements(tests)
+        self._add_total_tests(float(sales.max()))
         self._engine.fit(
             inputs,
             sales,
@@ -369,8 +370,30 @@ class PyMCMarketingMMM(BaseMMM):
             "sales_change": "delta_y",
             "sales_error": "sigma",
         }
-        rows = [experiment.model_dump() for experiment in self.config.experiments]
+        rows = [
+            experiment.model_dump()
+            for experiment in self.config.experiments
+            if experiment.channel != ALL_CHANNELS
+        ]
         return pd.DataFrame(rows).rename(columns=names)
+
+    def _add_total_tests(self, best: float) -> None:
+        """Experiments with all the channels at once, split as the spend of the last quarter."""
+        spend = self.training_spend()
+        recent = spend.tail(91 if self.config.frequency == "daily" else 13).sum()
+        for i, test in enumerate(self.config.experiments):
+            if test.channel != ALL_CHANNELS:
+                continue
+            before = (test.spend * recent / recent.sum() / spend.max()).to_numpy(dtype=float)
+            after = before * (1 + test.spend_change / test.spend)
+            add_total_measure(
+                self._engine,
+                f"total_test_{i}",
+                before,
+                after,
+                test.sales_change / best,
+                test.sales_error / best,
+            )
 
     def _sales_scale(self) -> float:
         return float(self._fitted().scalers["_target"])

@@ -16,7 +16,7 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy.stats import t as student  # type: ignore[import-untyped]
 
-from mmm.config import CommercialDateConfig, ExperimentConfig
+from mmm.config import ALL_CHANNELS, CommercialDateConfig, ExperimentConfig
 from mmm.features.calendar import calendar_features
 from mmm.features.transforms import Array
 from mmm.ingest.schema import DATE, NO_ZONE, SALES, SPEND, ZONE, DataError, media_column
@@ -151,7 +151,7 @@ def propose_tests(
     Args:
         zones: One row per day and zone, with ``fecha``, ``zona``, ``ventas`` and, if known,
             the spend of each channel.
-        channel: Channel to test.
+        channel: Channel to test, or ``ALL_CHANNELS`` to change all of them at once.
         design: What to do with it.
         after: The test starts after this day. The last one of the data if omitted.
         country: For public holidays and campaigns.
@@ -372,6 +372,11 @@ def _by_week(
         return values.fillna(0.0).astype(float)
 
     column = media_column(channel, SPEND)
+    if channel == ALL_CHANNELS:
+        each = [name for name in zones if str(name).endswith(f"_{SPEND}")]
+        # A channel without data by zone would leave the sum short without anybody noticing.
+        whole = bool(each) and bool(zones[each].notna().any().all())
+        zones = zones.assign(**{column: zones[each].sum(axis=1) if whole else np.nan})
     known = column in zones and zones[column].notna().any()
     return table(SALES), table(column) if known else None
 

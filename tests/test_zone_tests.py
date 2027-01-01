@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from mmm.config import ALL_CHANNELS
 from mmm.ingest.schema import DATE, SALES, DataError
 from mmm.optimization.zone_tests import (
     SETTLE,
@@ -143,3 +144,28 @@ def test_missing_data_are_explained(past: pd.DataFrame) -> None:
         )
     with pytest.raises(DataError, match="final de la prueba"):
         measure_test(past, "meta_ads", ["zona_01"], start, start + dt.timedelta(days=62))
+
+
+def test_all_the_channels_can_be_switched_off_at_once(past: pd.DataFrame) -> None:
+    test = propose_tests(past, ALL_CHANNELS, excluded=CAPITAL, durations=(6,))[0]
+    media = [name.removesuffix("_gasto") for name in past if name.endswith("_gasto")]
+    length = test.weeks + SETTLE
+    off = [SpendChange(name, test.changed, 0.0, WEEK, length) for name in media]
+    shop = generate_zones("base", 7, changes=off)
+    start = past[DATE].max().date() + dt.timedelta(days=1)
+    end = start + dt.timedelta(weeks=length, days=-1)
+    found = measure_test(shop.daily, ALL_CHANNELS, test.changed, start, end, excluded=CAPITAL)
+
+    inside = [int(name[-2:]) for name in test.changed]
+    weeks = slice(WEEK + SETTLE, WEEK + length)
+    plain = generate_zones("base", 7)
+    lost = sum(float(plain.sold[name][inside][:, weeks].sum()) for name in media)
+    left = sum(float(shop.sold[name][inside][:, weeks].sum()) for name in media)
+    assert found.change[1] <= left - lost <= found.change[2]
+    assert found.experiment().spend_change == pytest.approx(-found.experiment().spend)
+
+
+def test_all_the_channels_need_the_spend_of_each_one(past: pd.DataFrame) -> None:
+    missing = past.assign(tiktok_gasto=np.nan)
+    test = propose_tests(missing, ALL_CHANNELS, excluded=CAPITAL, expected_roas=3.0)[0]
+    assert test.relative_error is None

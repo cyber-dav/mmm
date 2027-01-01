@@ -22,15 +22,17 @@ import pandas as pd
 import pymc.dims as pmd
 from pymc_extras.prior import Prior
 
-from mmm.config import ControlConfig, ExperimentConfig
+from mmm.config import ALL_CHANNELS, ControlConfig, ExperimentConfig
 from mmm.features.transforms import Array, hill
-from mmm.ingest.schema import SALES, SPEND, media_column
+from mmm.ingest.schema import DATE, SALES, SPEND, ZONE, media_column
 from mmm.models import priors as priors_module
 from mmm.models import pymc_marketing_model as engine_module
 from mmm.models.media_cap import CappedMMM
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM, SamplerSettings
+from mmm.optimization.zone_tests import measure_test, propose_tests
 from mmm.synthetic import SyntheticData, generate
 from mmm.synthetic.generator import SCENARIOS, _persistent
+from mmm.synthetic.zones import SpendChange, generate_zones
 
 # Parts joined with "+":
 # - concave: a curve that is almost surely not S-shaped.
@@ -46,6 +48,8 @@ from mmm.synthetic.generator import SCENARIOS, _persistent
 # - mailunseen: it sends them and the model does not know.
 # - soft: as pulses, with a quarter of the usual spend or 1.75 times as much.
 # - zonesNN: all the channels off in some zones, with an error of NN % of what they sell.
+# - allzones: a shop of 1,000 orders a week switches everything off in some zones, and the
+#   tool chooses them, measures the result and gives it to the model. Nothing is assumed.
 # - metaNN: the same with Meta alone.
 STAGES: dict[str, tuple[tuple[int, ...], tuple[str, ...], tuple[str, ...]]] = {
     "dev": (
@@ -65,6 +69,11 @@ STAGES: dict[str, tuple[tuple[int, ...], tuple[str, ...], tuple[str, ...]]] = {
             "unusual_channels",
         ),
         ("now", "pulses", "soft", "zones25", "pulses+zones25"),
+    ),
+    "zones": (
+        (821, 822, 823),
+        ("base", "hidden_demand", "demand_driven", "s_curve"),
+        ("plainzones", "allzones", "allzones+pulses"),
     ),
     "mailpromo": ((801, 802), ("base", "hidden_demand"), ("mailpromo",)),
     "mail": ((801, 802), ("base", "hidden_demand", "demand_driven"), ("mail", "mailunseen")),
@@ -123,6 +132,39 @@ def with_factor(shop: SyntheticData, name: str, values: Array) -> SyntheticData:
         table=shop.table.assign(**{name: values}),
         config=shop.config.model_copy(update={"controls": controls}),
     )
+
+
+def tested_by_zone(
+    scenario: str, seed: int, off: bool, moved: bool, size: float = 0.4, week: int = 110
+) -> tuple[SyntheticData, list[ExperimentConfig]]:
+    """A shop by zones, with its real test of six weeks and its fortnights after it."""
+    plain = generate_zones(scenario, seed, size)
+    first = pd.Timestamp(plain.weekly[DATE].min()) + pd.Timedelta(weeks=week)
+    past = plain.daily[plain.daily[DATE] < first]
+    zones, changes = sorted(plain.weekly[ZONE].unique()), []
+    test = propose_tests(past, ALL_CHANNELS, excluded=["zona_00"], durations=(6,))[0]
+    if off:
+        changes += [SpendChange(c, test.changed, 0.0, week, 7) for c in plain.sold]
+    if moved:
+        rng = np.random.default_rng([seed, 21])
+        for channel in plain.sold:
+            for i, level in enumerate(rng.permutation(np.repeat([0.0, 2.0], 3))):
+                changes.append(SpendChange(channel, zones, level, week + 12 + 2 * i, 2))
+    found = generate_zones(scenario, seed, size, changes=changes)
+    sold = {channel: values.sum(axis=0) for channel, values in found.sold.items()}
+    shop = replace(
+        found.shop,
+        contributions=found.shop.contributions.assign(**sold),
+        roas=dict(found.roas),
+        marginal_roas=dict(found.marginal_roas),
+    )
+    if not off:
+        return shop, []
+    last = first + pd.Timedelta(weeks=7, days=-1)
+    result = measure_test(
+        found.daily, ALL_CHANNELS, test.changed, first.date(), last.date(), excluded=["zona_00"]
+    )
+    return shop, [result.experiment()]
 
 
 def standard(values: Array) -> Array:
@@ -225,7 +267,10 @@ def run(job: tuple[str, str, int], out: Path) -> None:
     parts, start = name.split("+"), time.time()
     if "long" in parts:
         SCENARIOS[scenario] = replace(SCENARIOS[scenario], periods=260)
-    shop = generate(scenario, seed)
+    shop, tests = generate(scenario, seed), []
+    by_zone = bool({"allzones", "plainzones"} & set(parts))
+    if by_zone:
+        shop, tests = tested_by_zone(scenario, seed, "allzones" in parts, "pulses" in parts)
     if "long" in parts:
         SCENARIOS[scenario] = replace(SCENARIOS[scenario], periods=156)
     changes: dict[str, Callable[[SyntheticData], SyntheticData]] = {
@@ -241,9 +286,10 @@ def run(job: tuple[str, str, int], out: Path) -> None:
         "mailunseen": partial(with_mail, seen=False),
     }
     for part, change in changes.items():
-        if part in parts:
+        if part in parts and not by_zone:
             shop = change(shop)
     real, config = total_share(shop), shop.config
+    config = config.model_copy(update={"experiments": tests})
     TotalMMM.measure = None
     for part in parts:
         if part.startswith("zones"):

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mmm.config import ChannelConfig, ClientConfig, ExperimentConfig
+from mmm.config import ALL_CHANNELS, ChannelConfig, ClientConfig, ExperimentConfig
 from mmm.features.design import SHARED
 from mmm.ingest.schema import DataError
 from mmm.models.base import interval
@@ -148,6 +148,27 @@ def test_an_experiment_pulls_the_estimate_towards_it(shop: SyntheticData) -> Non
 
     measured = curve.set_index("canal").loc["tiktok", "ventas"]
     assert measured == pytest.approx(500, abs=200)
+
+
+@pytest.mark.slow
+def test_a_test_of_all_the_channels_pulls_their_total(shop: SyntheticData, tmp_path: Path) -> None:
+    spend = float(shop.table[[f"{c}_gasto" for c in shop.config.channel_names]].sum(axis=1).mean())
+    test = ExperimentConfig(
+        channel=ALL_CHANNELS,
+        spend=spend,
+        spend_change=-spend,
+        sales_change=-10_000,
+        sales_error=500,
+    )
+    config = shop.config.model_copy(update={"experiments": [test]})
+    model = PyMCMarketingMMM(config, sampler=QUICK).fit(shop.table)
+    usual = model.training_spend().tail(13).sum()
+    plan = (usual / usual.sum() * spend).to_numpy(dtype=float)[None]
+
+    assert model.steady_draws(plan).sum(axis=2).mean() == pytest.approx(10_000, abs=1_000)
+    model.save(tmp_path)
+    loaded = PyMCMarketingMMM.load(tmp_path)
+    np.testing.assert_allclose(loaded.media_draws(), model.media_draws())
 
 
 def test_problems_are_explained_before_fitting(shop: SyntheticData) -> None:
