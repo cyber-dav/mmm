@@ -407,6 +407,21 @@ const { fetch, location } = await (async () => {
     return { ...data.progress, state: "sin datos", dates: [], sales: [], expected: [], total: null, effect: null };
   }
 
+  // Calendar of fortnights
+
+  function calendar(shop, method, part, body) {
+    const open = shop.checked === marked(shop.form);
+    const all = () => ({ ...copy(data.calendar.shown), ...(open ? {} : { names: {} }), kept: copy(shop.calendar ?? null) });
+    if (method === "GET") return all();
+    if (method === "DELETE") { shop.calendar = null; return all(); }
+    if (body.from) throw new Problem("Elegir la fecha obliga a repetir el sorteo, y esta versión de prueba no calcula. En la aplicación de tu ordenador, sí.");
+    const plan = data.calendar.plans[[...body.excluded].sort().join(" ")];
+    if (!plan) throw new Problem("Deja al menos un canal en la prueba");
+    if (part === "propose") return copy(plan);
+    shop.calendar = { created: now(), excluded: body.excluded, plan: copy(plan) };
+    return all();
+  }
+
   // Tests by zone
 
   function zones(shop, method, part, id, last, body) {
@@ -464,6 +479,7 @@ const { fetch, location } = await (async () => {
       return {};
     }
     if (part === "plans") return plans(shop, method, item, last, body);
+    if (part === "calendar") return calendar(shop, method, item, body);
     if (part === "zones") return zones(shop, method, item, last, rest[0], body);
     if (part === "connections") {
       if (method === "GET") return { shopify: {}, google_ads: {}, meta_ads: {}, running: false };

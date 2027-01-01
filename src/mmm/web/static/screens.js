@@ -1,6 +1,7 @@
 // Pages with the results of an analysis: what to do, where sales come from and what happened later.
 import { h, api, busy, go, base, select, field, key, amount, icon, notice, card, list, when } from "./core.js";
 import { number, money, percent, span, brief, estimate, both, big, short, track, reach, dotPile, stack, lines, curve, between } from "./charts.js";
+import { calendarPart } from "./calendar.js";
 import { totalPart, mixPart, newcomersPart, profitPart, promotionsPart, emailPart, searchesPart } from "./shop.js";
 
 const chosen = {}; // analysis that is open for each client
@@ -8,7 +9,7 @@ const known = new Map(); // figures of each analysis, which never change
 const ACTIONS = { subir: "arrow-up", bajar: "arrow-down", probar: "flask", mantener: "equal" };
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 export const month = (text) => `${MONTHS[Number(text.slice(5, 7)) - 1]} ${text.slice(2, 4)}`;
-const day = (text) => new Date(`${text}T12:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
+export const day = (text) => new Date(`${text}T12:00`).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" });
 const one = (value) => number(value, 1);
 // Zones come without capitals or accents, so that every source names them alike.
 const placeName = (zone) => zone.split("_").map((word, i) => (i && ["de", "del", "y", "la", "las", "los"].includes(word) ? word : word.charAt(0).toUpperCase() + word.slice(1))).join(" ");
@@ -48,12 +49,12 @@ function open(data, info, slot = "") {
   box.showModal();
 }
 const figure = (data, info, slot) => h("button", { className: "figure", title: "Ver qué significa y de dónde sale", onclick: () => open(data, info, slot) }, h("span", { className: "both" }, both(info.value, info.span)), icon("info"));
-const tile = (title, value, note) => h("div", { className: "tile" }, h("p", { className: "soft small" }, title), h("div", { className: "big" }, value), note ? h("p", { className: "soft small" }, note) : null);
+export const tile = (title, value, note) => h("div", { className: "tile" }, h("p", { className: "soft small" }, title), h("div", { className: "big" }, value), note ? h("p", { className: "soft small" }, note) : null);
 export const table = (titles, rows) => h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, titles.map((text, i) => h("th", { className: i ? "n" : "" }, text)))),
   h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { className: i ? "n" : "" }, cell)))))));
 export const tableOf = (title, ...rest) => h("details", {}, h("summary", {}, title), table(...rest));
 const tag = (advice) => h("span", { className: `tag ${advice.action}` }, icon(ACTIONS[advice.action]), advice.title);
-const onlyEditors = (box) => { box?.classList.add("edit"); return box; };
+export const onlyEditors = (box) => { box?.classList.add("edit"); return box; };
 export const named = (item) => [key(item.slot), item.name];
 
 // What to do now
@@ -396,12 +397,13 @@ async function reportPage(state, body) {
 // Tests by zone
 
 async function testsPage(state, body) {
-  const [data, zones] = [await figures(state), await api("GET", `${base(state)}/zones`)];
+  const [data, zones, calendar] = [await figures(state), await api("GET", `${base(state)}/zones`), await api("GET", `${base(state)}/calendar`)];
   const cash = (value) => money(value, data.currency);
   const again = () => testsPage(state, body);
   const link = (step, text) => h("a", { className: "button", href: `#/cliente/${state.form.client}/datos/${step}` }, text);
   const parts = [top(state, null, again)];
   if (data.experiment) parts.push(h("section", { className: "decision plain" }, h("p", { className: "small" }, "La prueba que más ayudaría"), h("p", { className: "lead" }, data.experiment)));
+  parts.push(calendarPart(state, calendar, data, again));
   if (!zones.zones.length) {
     parts.push(card(h("h2", {}, "Elegir zonas y fechas"), h("p", {}, "Una prueba consiste en cambiar un canal en unas zonas, dejarlo igual en otras y comparar las ventas. Para elegir bien las zonas hacen falta las ventas de la tienda por zona y día."),
       h("p", { className: "soft" }, "Sube «Ventas por zona» y, si lo tienes, «Gasto por zona», en el paso Archivos. Después pulsa Revisar."), h("div", { className: "row" }, link("archivos", "Subir ventas por zona"), link("preguntas", "Ya hice una prueba y sé el resultado"))));
@@ -430,7 +432,7 @@ async function testsPage(state, body) {
     draw();
   });
   if (zones.tests.length) parts.push(zones.tests.map((test) => keptTest(state, zones, test, data, again)));
-  parts.push(...[card(h("div", {}, h("h2", {}, "Preparar una prueba"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
+  parts.push(...[card(h("div", {}, h("h2", {}, "Preparar una prueba por zonas"), h("p", { className: "soft" }, "Elige el canal. La aplicación busca qué zonas y qué fechas miden mejor, y dice de antemano si vale la pena.")),
     h("div", { className: "fields" }, field("Canal", select(all, ask.channel, (value) => { ask.channel = value; })), field("Qué hacer", select({ apagar: "Apagarlo en unas zonas", subir_y_bajar: "Bajarlo en unas y subirlo en otras" }, ask.design, (value) => { ask.design = value; }))),
     h("details", {}, h("summary", {}, "Dejar zonas fuera de la prueba"), h("p", { className: "soft small" }, "Marca las que no quieras tocar ni usar para comparar, como la zona donde más vendes."), h("div", { className: "chips" }, zones.zones.map((item) => {
       const button = h("button", { type: "button", className: "chip light", "aria-pressed": "false", onclick: () => { const on = ask.excluded.includes(item.zone); ask.excluded = on ? ask.excluded.filter((zone) => zone !== item.zone) : [...ask.excluded, item.zone]; button.setAttribute("aria-pressed", String(!on)); } }, `${placeName(item.zone)} · ${percent(item.share)}`);

@@ -7,9 +7,11 @@ Only synthetic data may ever go in here: the result is published.
 """
 
 import base64
+import datetime as dt
 import json
 import sys
 import time
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -268,6 +270,19 @@ def periods(page: Page, address: str) -> dict[str, list[int]]:
     return out
 
 
+def calendars(page: Page, path: str) -> dict[str, Any]:
+    """Calendar of fortnights for every choice of channels, from the day after the data."""
+    shown = page.ask("GET", f"{path}/calendar")
+    first = str(dt.date.fromisoformat(shown["last"]) + dt.timedelta(days=1))
+    names = list(shown["names"])
+    plans = {}
+    for size in range(len(names)):
+        for away in combinations(names, size):
+            body = {"excluded": list(away), "from": first}
+            plans[" ".join(sorted(away))] = page.ask("POST", f"{path}/calendar/propose", json=body)
+    return {"shown": shown | {"today": first}, "plans": plans}
+
+
 def save(folder: Path) -> None:
     """Record every answer that the demo needs."""
     page = Page(folder)
@@ -325,6 +340,7 @@ def save(folder: Path) -> None:
         "zones": zones,
         "proposals": proposals,
         "plans": plans,
+        "calendar": calendars(page, path),
         "progress": page.ask("GET", f"{path}/plans/{plans[0]['id']}/progress"),
         "summary": page.ask("GET")[0]["summary"],
         "extra_kinds": state["extra_kinds"],

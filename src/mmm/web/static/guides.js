@@ -191,7 +191,7 @@ const copy = (text) => {
   } }, "Copiar el texto");
   return button;
 };
-const sheet = (head, rows, className) => h("div", { className: "scroll" }, h("table", { className }, h("thead", {}, h("tr", {}, head.map((text) => h("th", {}, text)))), h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { "data-name": head[i] }, cell)))))));
+export const sheet = (head, rows, className) => h("div", { className: "scroll" }, h("table", { className }, h("thead", {}, h("tr", {}, head.map((text) => h("th", {}, text)))), h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { "data-name": head[i] }, cell)))))));
 const part = (title, ...rest) => h("div", {}, h("h4", {}, title), rest);
 
 /** Whole explanation of one file. */

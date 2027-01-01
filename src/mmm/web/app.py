@@ -28,6 +28,7 @@ from mmm.ingest.extras import KINDS
 from mmm.ingest.schema import DATE, SALES, SPEND, media_column
 from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
+from mmm.web.calendars import Calendars
 from mmm.web.connections import connection_routes
 from mmm.web.forms import (
     REPORTS,
@@ -83,6 +84,7 @@ class Api:
         self.space = Workspace(root)
         self.starting = threading.Lock()
         self.zones = ZoneTests(self.space)
+        self.calendars = Calendars(self.space)
 
     def routes(self) -> list[Route]:
         """Addresses of the application."""
@@ -108,6 +110,7 @@ class Api:
             ("POST", client + "/runs/{run}/budget", self.budget),
             ("POST", client + "/runs/{run}/what-if", self.what_if),
             *self.zones.routes(),
+            *self.calendars.routes(),
         ]
         plain = [Route(path, self._json(call), methods=[method]) for method, path, call in table]
         return [

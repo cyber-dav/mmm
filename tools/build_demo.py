@@ -12,7 +12,7 @@ from pathlib import Path
 DEMO = Path(__file__).parent / "demo"
 STATIC = Path(__file__).parents[1] / "src" / "mmm" / "web" / "static"
 # In the order in which they need each other.
-MODULES = ("core", "charts", "screens", "shop", "guides", "sources", "app")
+MODULES = ("core", "charts", "screens", "calendar", "shop", "guides", "sources", "app")
 ABOUT = (
     "Versión de prueba de una aplicación de Marketing Mix Model: mide cuánto vende cada canal "
     "de publicidad y prueba repartos de presupuesto. Se recorren las pantallas de clientes, "

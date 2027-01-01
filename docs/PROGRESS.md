@@ -489,7 +489,7 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 **Sin comprobar**
 - Los títulos de TikTok, Pinterest, LinkedIn, Microsoft y Amazon no salen de archivos reales. Si no se reconocen, la pantalla pide elegirlos.
 
-**Pruebas:** 417 de 417 pasan. `ruff` y `mypy` sin errores.
+**Pruebas:** 426 de 426 pasan. `ruff` y `mypy` sin errores.
 
 **Resultados de email y Search Console**
 - `reporting/email.py` lee `email.json`, o lo calcula si el análisis es anterior. Si casi todos los envíos coinciden con promociones, dice «No concluyente» y no da cifra.
@@ -501,7 +501,7 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 
 **Hecho**
 - De los 28 puntos del rango, unos 11 son por los datos. El resto, por no haber visto nunca la tienda sin anuncios.
-- `optimization/pulses.py`: calendario de quincenas con cada canal apagado o al doble. Sin pantalla.
+- `optimization/pulses.py`: calendario de quincenas con cada canal apagado o al doble. Se prepara, guarda y descarga en la pantalla Pruebas (`web/calendars.py`).
 - El modelo y `zone_tests.py` admiten una prueba con todos los canales apagados a la vez en unas zonas (canal `todos`). Sin pantalla.
 - Solo con las quincenas, el rango pasa de 28 a 17 puntos y contiene la verdad en 27 de 29 tiendas. Hoy, en 32 de 43.
 - **Pruebas:** pasan las 420 (408 rápidas y 12 lentas), con ruff y mypy sin avisos.
