@@ -1,33 +1,55 @@
 // More files that make the result better, and the connection with the platforms.
-import { CHANNELS, h, api, complain, busy, base, select, field, icon, notice, card, list, when } from "./core.js";
+import { CHANNELS, FREE_FILES, h, api, complain, busy, base, select, field, icon, notice, card, list, when } from "./core.js";
 import { picker, save, PLATFORMS } from "./app.js";
+import { guide, guideBox } from "./guides.js";
 
-const query = (text) => h("pre", { className: "query" }, text);
-const RANGE = "SINCE 2024-01-01 UNTIL yesterday ORDER BY day ASC";
 const MORE = {
-  regions: ["Ventas por zona", "Hace falta para probar un canal en unas zonas y no en otras. Es lo que más afina el resultado.", `FROM sales SHOW net_sales, orders GROUP BY day, shipping_region ${RANGE} LIMIT 50000`],
-  region_spend: ["Gasto por zona de otros canales", "Para los canales sin informe propio, como TikTok. Un archivo con cuatro columnas: fecha, zona, canal y gasto."],
-  customers: ["Clientes nuevos y los que repiten", "Muestra cuánto se vende a gente que compra por primera vez. Así no parece malo un canal que trae clientes nuevos.", `FROM sales SHOW net_sales, customers GROUP BY day, new_or_returning_customer ${RANGE} LIMIT 5000`],
-  profit: ["Coste y beneficio", "Calcula el margen real de cada semana, en lugar de usar uno fijo. Solo sirve si la tienda ha rellenado el coste de los productos.", `FROM sales SHOW cost_of_goods_sold, net_sales_with_cost_recorded, gross_profit TIMESERIES day ${RANGE} LIMIT 1500`],
-  sales_channels: ["Ventas por canal de venta", "Separa la web, la tienda física y otros sitios donde se vende.", `FROM sales SHOW net_sales GROUP BY day, sales_channel ${RANGE} LIMIT 20000`],
-  emails: ["Correos y mensajes enviados", "Evita que los anuncios se lleven el mérito de un correo. En Klaviyo: Campaigns > Options > Export analytics."],
-  trends: ["Búsquedas de la marca", "Ayuda a medir los anuncios de Google con el nombre de la tienda. En Google Trends, busca la marca y pulsa Descargar. Se sube tal cual."],
+  regions: ["Ventas por zona", "Hace falta para probar un canal en unas zonas y no en otras. Es lo que más afina el resultado."],
+  region_spend: ["Gasto por zona de otros canales", "Para los canales sin informe propio, como TikTok."],
+  customers: ["Clientes nuevos y los que repiten", "Muestra cuánto se vende a gente que compra por primera vez. Así no parece malo un canal que trae clientes nuevos."],
+  profit: ["Coste y beneficio", "Calcula el margen real de cada semana, en lugar de usar uno fijo. Solo sirve si la tienda ha rellenado el coste de los productos."],
+  sales_channels: ["Ventas por canal de venta", "Separa la web, la tienda física y otros sitios donde se vende."],
+  emails: ["Email: campañas", "Cuenta los envíos que decidís vosotros, para que los anuncios no se lleven el mérito de un correo. El cálculo ya los tiene en cuenta."],
+  email_flows: ["Email: automáticos", "Carrito abandonado, bienvenida y parecidos. De momento se guardan para comparar y no cambian el resultado: salen porque alguien ya visitó la tienda."],
+  search: ["Google Search Console: todo", "Búsquedas en las que la tienda salió gratis en Google. De momento se guardan y no cambian el resultado."],
+  search_brand: ["Google Search Console: solo la marca", "Separa a quien ya buscaba la tienda por su nombre de quien la descubre. De momento no cambia el resultado."],
+  trends: ["Búsquedas de la marca", "Ayuda a medir los anuncios de Google con el nombre de la tienda."],
+};
+const ZONE_SPEND = {
+  meta_ads: "Con las mismas fechas y columnas que el informe normal, añade al desglose por día el desglose por región. Si el Administrador de anuncios solo deja elegir uno, créalo en Informes de anuncios, con Día, Región y Nombre de la campaña en las filas. No se suma al gasto normal. Pasos sin probar.",
+  google_ads: "En Campañas > Estadísticas e informes > Editor de informes, crea una tabla con Día, Campaña y Región (ubicación del usuario) en las filas, y Coste y Código de moneda como métricas. Descárgala en CSV. No se suma al gasto normal. Pasos sin probar.",
 };
 const FILES = ".csv,.txt,.xlsx";
+const accepted = (kind) => (kind.startsWith("search") ? `${FILES},.zip` : FILES); // Search Console gives a ZIP
 
-export function morePart(state, draw) {
+// One folding box for each file.
+function boxes(state, kinds, draw) {
   const { extras } = state.form;
-  const ready = Object.keys(extras).length;
-  const parts = Object.entries(MORE).map(([kind, [title, why, text]]) => {
+  return kinds.map((kind) => {
+    const [title, why] = MORE[kind];
     const extra = extras[kind];
     const box = h("details", { open: state.more === kind }, h("summary", {}, extra ? icon("check") : icon("plus"), title), h("div", { className: "stack" }, h("p", { className: "soft small" }, why),
-      picker(state, `extra-${kind}`, extra?.original, "Arrastra aquí el archivo, en CSV o Excel", FILES, () => { state.more = kind; draw(); }),
+      picker(state, `extra-${kind}`, extra?.original, kind.startsWith("search") ? "Arrastra aquí el archivo, en ZIP, CSV o Excel" : "Arrastra aquí el archivo, en CSV o Excel", accepted(kind), () => { state.more = kind; draw(); }),
       extra ? columns(state, kind, extra, draw) : null,
-      text ? h("details", {}, h("summary", {}, "Cómo sacarlo de Shopify"), h("p", { className: "soft small" }, "En Analytics > Informes > Nueva exploración, abre el editor, pega este texto y ejecútalo. Comprueba que la última fecha es la que esperas y expórtalo en CSV."), query(text)) : null));
+      extra ? guideBox(kind, false) : guide(kind)));
     box.addEventListener("toggle", (event) => { if (event.target === box && box.open) state.more = kind; });
     return box;
   });
-  const zones = Object.entries(state.form.sources).map(([platform, source]) => h("div", { className: "stack" }, h("p", {}, `Gasto por zona en ${PLATFORMS[platform]}`), h("p", { className: "soft small" }, "El mismo informe, con la columna de región añadida. No se suma al gasto normal."),
+}
+
+const chosenFree = (form) => Object.keys(FREE_FILES).filter((name) => form.channels.includes(name)).flatMap((name) => FREE_FILES[name]);
+
+// Email and free searches, when the client uses them.
+export function freePart(state, draw) {
+  const kinds = chosenFree(state.form);
+  if (!kinds.length) return null;
+  return card(h("div", {}, h("h2", {}, "Canales sin pagar anuncios"), h("p", { className: "soft" }, "No tienen gasto, así que no llevan ROAS ni presupuesto. Basta con un archivo de cada canal, pero con los dos se entiende mejor.")), h("div", { className: "folds" }, boxes(state, kinds, draw)));
+}
+
+export function morePart(state, draw) {
+  const ready = Object.keys(state.form.extras).length;
+  const parts = boxes(state, Object.keys(MORE).filter((kind) => !chosenFree(state.form).includes(kind)), draw);
+  const zones = Object.entries(state.form.sources).map(([platform, source]) => h("div", { className: "stack" }, h("p", {}, `Gasto por zona en ${PLATFORMS[platform]}`), h("p", { className: "soft small" }, ZONE_SPEND[platform]),
     source.regions.map((part, i) => h("p", {}, part.original, " ", h("button", { className: "link", type: "button", onclick: () => { source.regions.splice(i, 1); save(state); draw(); } }, "Quitar"))),
     picker(state, `regions-${platform}`, null, "Arrastra aquí el informe por región", FILES, draw)));
   return card(h("div", {}, h("h2", {}, "Datos que ayudan a acertar más"), h("p", { className: "soft" }, `Todos son opcionales.${ready ? ` Has añadido ${ready}.` : ""} Los dos primeros sirven para preparar pruebas y afinar los consejos.`)), h("div", { className: "folds" }, parts, zones.length ? h("details", {}, h("summary", {}, icon("plus"), "Gasto por zona de Meta y Google"), h("div", { className: "pair" }, zones)) : null));
@@ -40,10 +62,10 @@ function columns(state, kind, extra, draw) {
   return h("div", { className: "stack" }, h("p", {}, used.length ? `Hemos reconocido: ${used.map((column) => roles[column.role].toLowerCase()).join(", ")}.` : "No hemos reconocido las columnas. Dinos qué es cada una."),
     h("details", { open: !used.length }, h("summary", {}, "Ver o corregir las columnas"), h("div", { className: "scroll" }, h("table", {}, h("tbody", {}, extra.columns.map((column) => h("tr", {}, h("td", {}, column.column), h("td", { className: "soft" }, extra.samples[column.column] ?? ""), h("td", {}, select(roles, column.role, (value) => { column.role = value; save(state); }, `Qué es ${column.column}`)))))))),
     extra.more.map((part, i) => h("p", {}, part.original, " ", h("button", { className: "link", type: "button", onclick: () => { extra.more.splice(i, 1); save(state); draw(); } }, "Quitar"))),
-    kind === "trends" ? null : picker(state, `part-${kind}`, null, "¿Vino en varias partes? Añade otra", FILES, draw), h("div", {}, h("button", { className: "link", type: "button", onclick: drop }, "Quitar este archivo")));
+    kind === "trends" ? null : picker(state, `part-${kind}`, null, "¿Vino en varias partes? Añade otra", accepted(kind), draw), h("div", {}, h("button", { className: "link", type: "button", onclick: drop }, "Quitar este archivo")));
 }
 
-// Connections. Keys are kept in this computer and never come back to the page.
+// Connections. Hidden for now: see CONNECTIONS in app.js. Keys are kept in this computer and never come back to the page.
 const SERVICES = {
   shopify: ["Shopify", "Permiso solo de lectura.", { shop: "Dirección de la tienda, como mitienda.myshopify.com", client_id: "Client ID de la aplicación", client_secret: "Client secret" }],
   google_ads: ["Google Ads", "La herramienta solo consulta y no cambia campañas, aunque el permiso que da Google también lo permitiría.", { client_id: "Client ID", client_secret: "Client secret" }],

@@ -27,7 +27,8 @@ class Progress:
         dates: Periods since the plan started.
         spend: Real spend of each channel in those periods.
         sales: Real sales.
-        expected: Range of sales that the model expected in each period with the real spend.
+        expected: Lowest, highest and best estimate of the sales that the model expected in each
+            period with the real spend.
         total: The same range for all the periods together.
         away: Channels whose spend was not the planned one.
         effect: Range of the sales per period that the real change of spend would bring.
@@ -38,11 +39,16 @@ class Progress:
     dates: list[pd.Timestamp]
     spend: pd.DataFrame
     sales: list[float]
-    expected: list[tuple[float, float]]
-    total: tuple[float, float] | None
+    expected: list[tuple[float, float, float]]
+    total: tuple[float, float, float] | None
     away: list[str]
-    effect: tuple[float, float] | None
+    effect: tuple[float, float, float] | None
     visible: bool
+
+
+def _last(mid: float, low: float, high: float) -> tuple[float, float, float]:
+    """Ends first and then the best estimate, as the page wants them."""
+    return low, high, mid
 
 
 def progress(
@@ -72,8 +78,8 @@ def progress(
         return Progress("sin datos", [], spend, [], [], None, [], None, False)
     real = later.loc[inside, SALES].to_numpy(dtype=float)
     draws = model.predictive_draws(later)[:, inside]
-    each = [interval(column)[1:] for column in draws.T]
-    _, low, high = interval(draws.sum(axis=1))
+    each = [_last(*interval(column)) for column in draws.T]
+    sold, low, high = interval(draws.sum(axis=1))
     mean = spend.mean()
     away = [
         name
@@ -98,8 +104,8 @@ def progress(
         spend.reset_index(drop=True),
         real.tolist(),
         each,
-        (low, high),
+        (low, high, sold),
         away,
-        (least, most),
+        (least, most, middle),
         abs(middle) * len(real) > (high - low) / 2,
     )

@@ -60,8 +60,15 @@
 | 2026-12-31 | El consejo sobre el gasto total mueve como mucho un 20 % de una vez, y subirlo se presenta siempre como prueba | «Gastar menos» acertó 54 de 56 veces; «gastar más», 6 de 11. Solo cuenta la primera compra |
 | 2026-12-31 | Las pantallas se dividen en Preparar, Decidir y Entender, y cada cifra abre una ficha con qué significa, qué hacer y de dónde sale | Lo pedía Gema: que cualquiera entienda los datos. La estructura se puede cambiar |
 | 2026-12-31 | Las ventas por zona solo pueden volver un consejo más prudente, nunca mejorarlo | En tiendas inventadas evitan 5 de 7 «gana dinero» falsos y añaden 16 «pierde dinero» correctos. A cambio se pierden los 9 «gana» correctos |
+<<<<<<< HEAD
 | 2026-12-31 | Recomendar un presupuesto total solo si gana más que el actual con un 90 % de probabilidad, y calcular de las dos formas si no se sabe si el presupuesto sigue a las ventas (pedido por Gema con «Hazlo todo»; los límites son criterio propio) | «Gasta menos» acierta 54 de 56. [Prueba](research/total_budget_and_zones.md) |
 | 2026-12-31 | El error de una prueba por zonas sale del histórico del cliente, no de un 20 % supuesto | En tiendas inventadas de unos 1.000 pedidos semanales está más cerca del 60 % |
 | 2026-12-31 | Los clientes nuevos se leen repartiendo lo que ya vendió cada canal, no con un segundo cálculo | El segundo cálculo nunca aclaraba nada en 12 tiendas |
 | 2026-12-31 | La comparación entre zonas no entra en el modelo: solo sirve para ser más prudente con el siguiente euro | Dentro del modelo no estrechaba el ROAS. Fuera, evita 5 de 7 «gana dinero» falsos |
 | 2026-12-31 | El bache alrededor de las promociones queda apagado | Lo veía en 4 de 9 tiendas que no lo tenían, y no mejora el ROAS |
+=======
+| 2027-01-01 | Todos los datos entran con archivos CSV y las conexiones automáticas quedan ocultas (decidido por Gema). El código sigue, con `CONNECTIONS = false` en `app.js` | Gema pospone las conexiones |
+| 2027-01-01 | La explicación de cada archivo va dentro de la pantalla de carga: columnas, periodo, detalle, desglose, pasos, ejemplo y comprobaciones (pedido por Gema) | Antes solo había unos pasos cortos y un enlace a la guía |
+| 2027-01-01 | Cada cifra muestra primero la mejor estimación, que es la media, y después su rango del 90 %. Lo que no se puede medir lleva «No concluyente» | Gema no entiende una cifra que solo es «de 22 a 46 %». El rango no se ha estrechado: cambia cómo se lee |
+| 2027-01-01 | Email y Google Search Console se eligen como canales sin gasto: sin ROAS ni presupuesto (pedido por Gema que entren en el modelo) | No se paga por anuncio. Hoy solo cuentan las campañas de email; los automáticos y Search Console se guardan hasta saber cómo entran en el cálculo |
+>>>>>>> bdee74baceda3881b11c794d0dfdd7e398756f33

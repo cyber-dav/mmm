@@ -13,6 +13,9 @@ NAMES = {
     "linkedin": "LinkedIn",
     "influencers": "Influencers",
     "amazon_dsp": "Amazon DSP",
+    "email": "Email",
+    "search_console": "Google Search Console",
+    "correos_enviados": "Campañas de email",
     "black_friday": "Black Friday",
     "promocion": "Promoción",
     "sin_stock": "Falta de stock",
@@ -56,6 +59,19 @@ def percent(value: float, decimals: int = 0) -> str:
     return f"{number(100 * value, decimals)} %"
 
 
-def between(low: str, high: str) -> str:
-    """Range in words."""
-    return low if low == high else f"entre {low} y {high}"
+def span(low: str, high: str) -> str:
+    """Two formatted ends, with the unit only once: ``22 a 46 %``."""
+    if low == high:
+        return low
+    number_, _, unit = low.rpartition(" ")
+    return f"{number_ if number_ and high.endswith(f' {unit}') else low} a {high}"
+
+
+def brief(mid: str, low: str, high: str) -> str:
+    """Best estimate and its range, for tables: ``32 % (22 a 46 %)``."""
+    return mid if low == high else f"{mid} ({span(low, high)})"
+
+
+def estimate(mid: str, low: str, high: str) -> str:
+    """Best estimate and its range, for sentences."""
+    return mid if low == high else f"{mid}, con un rango de {span(low, high)}"

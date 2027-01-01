@@ -12,8 +12,20 @@ from pathlib import Path
 import pandas as pd
 
 from mmm.config import ExtraConfig, ExtraKind
-from mmm.ingest.readers import EMPTY, parse_dates, parse_numbers, read_rows
-from mmm.ingest.schema import DATE, EMAILS, SALES, SALES_CHANNEL, SPEND, ZONE, DataError
+from mmm.ingest.readers import EMPTY, parse_dates, parse_numbers, read_rows, read_tables
+from mmm.ingest.schema import (
+    AUTOMATIC_EMAILS,
+    CLICKS,
+    DATE,
+    EMAIL_VALUE,
+    EMAILS,
+    IMPRESSIONS,
+    SALES,
+    SALES_CHANNEL,
+    SPEND,
+    ZONE,
+    DataError,
+)
 from mmm.ingest.zones import zone_key
 
 ORDERS = "pedidos"
@@ -30,6 +42,16 @@ _SALES = (
     "ventas_netas", "net_sales", "ventas", "sales", "ventas_totales", "total_sales", "ingresos",
 )  # fmt: skip
 _ORDERS = ("pedidos", "orders")
+_EMAIL_VALUE = (
+    "conversion_value", "valor_de_conversion", "placed_order_value", "revenue", "ingresos",
+    "ventas_atribuidas",
+)  # fmt: skip
+_SEARCH = {
+    DATE: _DAY,
+    CLICKS: ("clicks", "clics"),
+    IMPRESSIONS: ("impressions", "impresiones"),
+}
+SEARCH_CONSOLE = ("search", "search_brand")
 
 
 @dataclass(frozen=True)
@@ -159,6 +181,8 @@ KINDS: dict[ExtraKind, Kind] = {
         {
             DATE: (
                 "message_send_date_time",
+                "fecha_y_hora_de_envio_de_mensaje",
+                "fecha_y_hora_de_envio_del_mensaje",
                 "send_date",
                 "send_time",
                 "fecha_de_envio",
@@ -178,9 +202,31 @@ KINDS: dict[ExtraKind, Kind] = {
                 "delivered",
                 "entregados",
             ),
+            EMAIL_VALUE: _EMAIL_VALUE,
         },
         ((DATE, EMAILS),),
     ),
+    "email_flows": Kind(
+        "correos automáticos",
+        {
+            DATE: (*_DAY, "week_starting_on"),
+            AUTOMATIC_EMAILS: (
+                "delivered",
+                "entregados",
+                "total_recipients",
+                "recipients",
+                "destinatarios",
+                "correos_automaticos",
+                "enviados",
+                "correos",
+                "sent",
+            ),
+            EMAIL_VALUE: _EMAIL_VALUE,
+        },
+        ((DATE, AUTOMATIC_EMAILS),),
+    ),
+    "search": Kind("Search Console", _SEARCH, ((DATE, CLICKS, IMPRESSIONS),)),
+    "search_brand": Kind("Search Console, marca", _SEARCH, ((DATE, CLICKS, IMPRESSIONS),)),
     "trends": Kind(
         "búsquedas en Google Trends",
         {DATE: (*_DAY, "time", "tiempo", "hora"), SEARCHES: ("busquedas_marca", "busquedas")},
@@ -227,9 +273,25 @@ def find_header(kind: ExtraKind, rows: list[list[str]]) -> int:
     return best
 
 
+def extra_rows(kind: ExtraKind, path: Path) -> list[list[str]]:
+    """Rows of a file. Search Console gives several tables, and only one goes by day."""
+    if kind not in SEARCH_CONSOLE:
+        return read_rows(path)
+    tables = read_tables(path)
+    for rows in tables:
+        if rows and complete(kind, set(recognise(kind, rows[find_header(kind, rows)]).values())):
+            return rows
+    if len(tables) == 1:  # the user can still say what each column is
+        return tables[0]
+    raise DataError(
+        f"{path.name}: no trae la tabla por fechas. Descárgalo desde el informe Rendimiento de "
+        "Search Console, con la vista por día"
+    )
+
+
 def read_extra(path: Path, extra: ExtraConfig) -> pd.DataFrame:
     """Read one file with its meanings as column names and without adding anything up."""
-    rows = read_rows(path)
+    rows = extra_rows(extra.kind, path)
     label = KINDS[extra.kind].label
     if extra.columns:
         at = next((i for i, row in enumerate(rows[:20]) if set(extra.columns) <= set(row)), None)

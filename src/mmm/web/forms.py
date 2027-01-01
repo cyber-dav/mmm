@@ -122,6 +122,10 @@ ROLE_NAMES = {
     "gasto": "Gasto",
     "canal_venta": "Canal de venta",
     "correos_enviados": "Mensajes enviados",
+    "correos_automaticos": "Mensajes automáticos enviados",
+    "email_valor": "Ventas que se atribuye la herramienta de correos",
+    "clics": "Clics",
+    "impresiones": "Impresiones",
     "busquedas": "Búsquedas de la marca",
 }
 
@@ -212,9 +216,10 @@ class Plan(StrictModel):
     run: str
     spend: dict[str, float]
     usual: dict[str, float]
-    # Expected change in sales per period, and in profit if the margin is known.
-    sales: tuple[float, float]
-    profit: tuple[float, float] | None = None
+    # Lowest, highest and likeliest change in sales per period, and in profit if the margin is
+    # known. Plans of earlier versions do not have the likeliest one.
+    sales: tuple[float, float, float] | tuple[float, float]
+    profit: tuple[float, float, float] | tuple[float, float] | None = None
     # First day of a plan that is being carried out. Without it, it is only an idea.
     start: dt.date | None = None
 
@@ -408,6 +413,13 @@ def own_channels(platform: Platform, source: SourceForm) -> list[str]:
     return [main, *named]
 
 
+# Channels without ads to pay for: their data comes in files of their own.
+FREE: dict[str, tuple[ExtraKind, ...]] = {
+    "email": ("emails", "email_flows"),
+    "search_console": ("search", "search_brand"),
+}
+
+
 def tidy(form: ClientForm) -> None:
     """After an upload: use each spend once and note the channels that the files bring."""
     exported = {
@@ -422,7 +434,8 @@ def tidy(form: ClientForm) -> None:
     fed = [own_channels(platform, source) for platform, source in form.sources.items()]
     found = [name for names in fed for name in names]
     found += [slug(role.name) for role in roles if role.kind == "gasto"]
-    form.channels = list(dict.fromkeys([*form.channels, *map(_family, found)]))
+    free = [name for name, kinds in FREE.items() if any(kind in form.extras for kind in kinds)]
+    form.channels = list(dict.fromkeys([*form.channels, *map(_family, found), *free]))
 
 
 def _family(channel: str) -> str:
@@ -431,7 +444,14 @@ def _family(channel: str) -> str:
 
 
 def _require_channels(form: ClientForm, found: list[str]) -> None:
-    missing = [name for name in form.channels if name not in set(map(_family, found))]
+    for name, kinds in FREE.items():
+        if name in form.channels and not any(kind in form.extras for kind in kinds):
+            raise FormError(
+                f"Falta el archivo de {channel_name(name)}. Súbelo en el paso Archivos o quita "
+                "ese canal en el paso Canales"
+            )
+    known = {*map(_family, found), *FREE}
+    missing = [name for name in form.channels if name not in known]
     if not missing:
         return
     names = " y ".join(channel_name(name) for name in missing)

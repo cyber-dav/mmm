@@ -68,7 +68,12 @@ def test_bad_settings_and_data_are_explained() -> None:
 def test_report_hides_figures_that_fail_their_checks(tmp_path: Path, status: str) -> None:
     run = FakeRun(tmp_path)
     assert _google(run) == ""
-    figures = {"roas_marginal_minimo": 1.2, "roas_marginal_maximo": 2.3}
+    figures = {
+        "roas": 3.1,
+        "roas_marginal": 1.7,
+        "roas_marginal_minimo": 1.2,
+        "roas_marginal_maximo": 2.3,
+    }
     row = {"canal": BRAND, "roas_minimo": 1, "roas_maximo": 7.7, "medible": False, **figures}
     check = {"name": "rhat", "status": status, "message": "motivo"}
     run.write_json(GOOGLE, {"channels": [row], "checks": [check]})

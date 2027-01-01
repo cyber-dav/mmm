@@ -7,6 +7,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from mmm.features.transforms import Array
+from mmm.reporting.formats import estimate
 
 Format = Callable[[float], str]
 Row = tuple[str, float, float, float, str]
@@ -149,7 +150,13 @@ def curve(
             f'<rect x="{x(amount) - half:.1f}" y="{above}" width="{2 * half:.1f}" '
             f'height="{height - above - below}"/>'
         )
-        out.append(_tip(area, f"Gasto {fmt(amount)}: ventas entre {fmt(low[i])} y {fmt(high[i])}"))
+        out.append(
+            _tip(
+                area,
+                f"Gasto {fmt(amount)}: ventas "
+                + estimate(*(fmt(line[i]) for line in (sales, low, high))),
+            )
+        )
     out.append(
         f'<text class="axis" x="{(left + width - right) / 2}" y="{height - 4}" '
         'text-anchor="middle">Gasto por periodo</text>'

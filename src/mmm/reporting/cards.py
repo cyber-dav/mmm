@@ -8,8 +8,10 @@ import numpy as np
 
 from mmm.config import ClientConfig
 from mmm.features.transforms import Array
+from mmm.models.base import interval
 from mmm.optimization.advice import Advice, ChannelAdvice
-from mmm.reporting.formats import between, channel_name, money, number, percent
+from mmm.optimization.profit import UNCLEAR as DOUBTFUL
+from mmm.reporting.formats import brief, channel_name, estimate, money, number, percent, span
 from mmm.reporting.words import DESIGNS, coin, phrases, unit
 
 # Out of how many equally likely results the odds are told.
@@ -22,7 +24,8 @@ class Card:
 
     Attributes:
         title: Name of the number.
-        value: The number, always as a range.
+        value: The best estimate.
+        span: Its range, which always goes next to it.
         says: What it says, in one sentence.
         do: What to do with it.
         read: How to read it.
@@ -35,6 +38,7 @@ class Card:
 
     title: str
     value: str
+    span: str
     says: str
     do: str
     read: str
@@ -93,24 +97,34 @@ def _width(low: float, high: float) -> str:
     return "Bastante, para un cálculo sin pruebas: el rango es estrecho"
 
 
+UNCLEAR = ". No concluyente"
+MIDDLE = " La primera cifra es la mejor estimación, no un dato seguro: vale cualquiera del rango."
+
+
+def _three(draws: Array, digits: int | None = None) -> tuple[str, str, str]:
+    """Best estimate and ends, as shares or with some decimals."""
+    return tuple(  # type: ignore[return-value]
+        percent(x) if digits is None else number(x, digits) for x in interval(draws)
+    )
+
+
 NOT_ALWAYS = (
     "En nuestros ensayos con tiendas inventadas, el valor real cayó casi siempre dentro del "
     "rango, pero no siempre."
 )
 
 
-def share_card(
-    origin: Origin, c: ChannelAdvice, says: str, total: tuple[float, float], share: Array
-) -> Card:
+def share_card(origin: Origin, c: ChannelAdvice, says: str, total: Array, share: Array) -> Card:
     """Sales that a channel brought."""
     name, currency = channel_name(c.channel), origin.config.currency
-    low, high = total
-    ends = tuple(percent(x) for x in np.quantile(share, (0.05, 0.95)))
+    ends = _three(share)
+    amounts = (money(x, currency) for x in interval(total))
     return Card(
         title=f"Ventas que trajo {name}",
-        value=between(*ends),
-        says=f"De cada 100 vendidos en la tienda, {name} trajo {_plain(*ends)}. En dinero, "
-        f"{between(money(low, currency), money(high, currency))} en todo el periodo.",
+        value=ends[0],
+        span=span(*ends[1:]) + (UNCLEAR if c.weak else ""),
+        says=f"De cada 100 vendidos en la tienda, {name} trajo {_plain(ends)}. En dinero, "
+        f"{estimate(*amounts)}, en todo el periodo.",
         do=says,
         read="Es lo que se habría dejado de vender sin este canal. No es lo que dice la "
         "plataforma, que suele apuntarse también a quien iba a comprar igual. Un canal grande "
@@ -123,8 +137,8 @@ def share_card(
     )
 
 
-def _plain(low: str, high: str) -> str:
-    return between(low.removesuffix(" %"), high.removesuffix(" %"))
+def _plain(ends: tuple[str, str, str]) -> str:
+    return estimate(*(end.removesuffix(" %") for end in ends))
 
 
 def average_card(
@@ -137,7 +151,8 @@ def average_card(
 ) -> Card:
     """Average ROAS of a channel."""
     name, money_name = channel_name(c.channel), coin(origin.config)
-    low, high = (float(x) for x in np.quantile(draws, (0.05, 0.95)))
+    _, low, high = interval(draws)
+    ends = _three(draws, 1)
     read = (
         "Mira el conjunto de lo gastado, desde el primer "
         f"{money_name} hasta el último. Los primeros suelen rendir más que los últimos, así que "
@@ -151,9 +166,10 @@ def average_card(
         )
     return Card(
         title=f"ROAS medio de {name}",
-        value=between(number(low, 1), number(high, 1)),
-        says=f"Cada {money_name} gastado en {name} trajo de media "
-        f"{between(number(low, 1), number(high, 1))} en ventas.",
+        value=ends[0],
+        span=span(*ends[1:]) + (UNCLEAR if c.weak else ""),
+        says=f"Cada {money_name} gastado en {name} trajo de media {ends[0]} en ventas, con un "
+        f"rango de {span(*ends[1:])}.",
         do=f"No lo uses para mover el presupuesto. {says}",
         read=read + _versus(draws, needed),
         sure=f"{_width(low, high)}. En nuestros ensayos este dato suele salir algo alto, sobre "
@@ -184,15 +200,16 @@ def next_card(
     """Sales of one more euro in a channel."""
     config, name = origin.config, channel_name(c.channel)
     says = phrases(config, c, given.break_even)
-    low, high = c.next_euro
-    ends = between(number(low, 1), number(high, 1))
+    ends = _three(draws, 1)
     clear = "Una prueba con este canal en parte de las zonas."
     if given.test == c.channel:
         clear = f"La prueba que más ayudaría ahora mismo. {DESIGNS[given.test_design or 'apagar']}"
     return Card(
         title=f"Lo que traería un {coin(config)} más en {name}",
-        value=ends,
-        says=f"Si gastaras un {coin(config)} más en {name}, venderías {ends} más.",
+        value=ends[0],
+        span=span(*ends[1:]) + (UNCLEAR if c.weak and c.pays == DOUBTFUL else ""),
+        says=f"Si gastaras un {coin(config)} más en {name}, venderías {ends[0]} más, con un "
+        f"rango de {span(*ends[1:])}.",
         do=f"{says.title}. {says.how}",
         read="Es el dato para decidir si subir o bajar, porque habla de lo que pasaría a partir "
         "de lo que gastas hoy." + _versus(draws, given.break_even),
@@ -211,14 +228,15 @@ def next_card(
 def lag_card(origin: Origin, c: ChannelAdvice, first: Array) -> Card:
     """How soon the ads of a channel sell."""
     config, name = origin.config, channel_name(c.channel)
-    low, high = (float(x) for x in np.quantile(first, (0.05, 0.95)))
-    ends = between(percent(low), percent(high))
+    _, low, high = interval(first)
+    ends = _three(first)
     period = {"semana": "la misma semana", "día": "el mismo día"}[unit(config)]
     return Card(
         title=f"Cuándo vende {name}",
-        value=ends,
-        says=f"De lo que vende un anuncio de {name}, {ends} llega {period}. El resto llega "
-        "después.",
+        value=ends[0],
+        span=span(*ends[1:]),
+        says=f"De lo que vende un anuncio de {name}, el {brief(*ends)} llega {period}. El "
+        "resto llega después.",
         do=f"No juzgues un cambio en {name} por los primeros días. Espera al menos cuatro semanas.",
         read="Hay gente que ve el anuncio hoy y compra más tarde. Cuanto más bajo sea este dato, "
         "más tarda en notarse un cambio de presupuesto, al subir y al bajar.",
@@ -233,14 +251,14 @@ def lag_card(origin: Origin, c: ChannelAdvice, first: Array) -> Card:
 
 def ads_card(origin: Origin, share: Array, total: Array, headline: Sequence[str]) -> Card:
     """Sales brought by all the paid channels."""
-    ends = tuple(percent(x) for x in np.quantile(share, (0.05, 0.95)))
-    low, high = (float(x) for x in np.quantile(total, (0.05, 0.95)))
-    currency = origin.config.currency
+    ends = _three(share)
+    amounts = (money(x, origin.config.currency) for x in interval(total))
     return Card(
         title="Ventas que trajo la publicidad",
-        value=between(*ends),
-        says=f"De cada 100 vendidos, la publicidad de pago trajo {_plain(*ends)}: "
-        f"{between(money(low, currency), money(high, currency))} en todo el periodo.",
+        value=ends[0],
+        span=span(*ends[1:]),
+        says=f"De cada 100 vendidos, la publicidad de pago trajo {_plain(ends)}. En dinero, "
+        f"{estimate(*amounts)}, en todo el periodo.",
         do=" ".join(headline),
         read="El resto se habría vendido igual a corto plazo: gente que ya conoce la tienda, "
         "promociones, temporada, visitas orgánicas. No significa que se pueda apagar la "
@@ -255,4 +273,4 @@ def ads_card(origin: Origin, share: Array, total: Array, headline: Sequence[str]
 
 def to_dict(card: Card) -> dict[str, Any]:
     """Card ready for the page."""
-    return {**vars(card), "dots": [round(x, 4) for x in card.dots]}
+    return {**vars(card), "sure": card.sure + MIDDLE, "dots": [round(x, 4) for x in card.dots]}

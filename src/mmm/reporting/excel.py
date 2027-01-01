@@ -55,53 +55,94 @@ def workbook(data: dict[str, Any]) -> bytes:
         book,
         "Canales",
         ["Canal", f"Gasto total ({currency})"]
-        + [f"{title}, {end}" for title in titles for end in ("mínimo", "máximo")]
+        + [f"{title}, {end}" for title in titles for end in ("estimación", "mínimo", "máximo")]
         + ["ROAS según la plataforma"],
         [
             [c["name"], sum(c["spend"])]
-            + [c[key][end] for key, _ in ranges for end in ("low", "high")]
+            + [c[key][end] for key, _ in ranges for end in ("mid", "low", "high")]
             + [c["claimed"]]
             for c in channels
         ],
-        [None, MONEY, *(kind for _, kind in ranges for _ in range(2)), RATIO],
+        [None, MONEY, *(kind for _, kind in ranges for _ in range(3)), RATIO],
     )
     parts = [(c["channel"], c["name"]) for c in channels]
     _sheet(
         book,
         "Por mes",
-        ["Mes", "Ventas", "Sin publicidad, mínimo", "Sin publicidad, máximo"]
-        + [f"{name}: {what}" for _, name in parts for what in ("gasto", "mínimo", "máximo")],
         [
-            [m["month"], m["sales"], m["base"]["low"], m["base"]["high"]]
-            + [m["channels"][key][what] for key, _ in parts for what in ("spend", "low", "high")]
+            "Mes",
+            "Ventas",
+            "Sin publicidad, estimación",
+            "Sin publicidad, mínimo",
+            "Sin publicidad, máximo",
+        ]
+        + [
+            f"{name}: {what}"
+            for _, name in parts
+            for what in ("gasto", "estimación", "mínimo", "máximo")
+        ],
+        [
+            [m["month"], m["sales"], m["base"]["mid"], m["base"]["low"], m["base"]["high"]]
+            + [
+                m["channels"][key][what]
+                for key, _ in parts
+                for what in ("spend", "mid", "low", "high")
+            ]
             for m in data["months"]
         ],
-        [None, *[MONEY] * (3 + 3 * len(parts))],
+        [None, *[MONEY] * (4 + 4 * len(parts))],
     )
     _sheet(
         book,
         f"Por {unit}",
-        ["Fecha", "Ventas", "Ventas esperadas, mínimo", "Ventas esperadas, máximo"]
-        + [f"{name}: {what}" for _, name in parts for what in ("gasto", "mínimo", "máximo")],
         [
-            [date, data["sales"][i], data["expected"]["low"][i], data["expected"]["high"][i]]
+            "Fecha",
+            "Ventas",
+            "Ventas esperadas, estimación",
+            "Ventas esperadas, mínimo",
+            "Ventas esperadas, máximo",
+        ]
+        + [
+            f"{name}: {what}"
+            for _, name in parts
+            for what in ("gasto", "estimación", "mínimo", "máximo")
+        ],
+        [
+            [
+                date,
+                data["sales"][i],
+                data["expected"]["mid"][i],
+                data["expected"]["low"][i],
+                data["expected"]["high"][i],
+            ]
             + [
                 value
                 for c in channels
-                for value in (c["spend"][i], c["sales"]["low"][i], c["sales"]["high"][i])
+                for value in (
+                    c["spend"][i],
+                    *(c["sales"][end][i] for end in ("mid", "low", "high")),
+                )
             ]
             for i, date in enumerate(data["dates"])
         ],
-        [None, *[MONEY] * (3 + 3 * len(parts))],
+        [None, *[MONEY] * (4 + 4 * len(parts))],
     )
     _sheet(
         book,
         "Curvas",
-        ["Canal", f"Gasto por {unit}", "Ventas, mínimo", "Ventas, máximo", "Gasto ya probado"],
+        [
+            "Canal",
+            f"Gasto por {unit}",
+            "Ventas, estimación",
+            "Ventas, mínimo",
+            "Ventas, máximo",
+            "Gasto ya probado",
+        ],
         [
             [
                 c["name"],
                 spend,
+                c["curve"]["mid"][i],
                 c["curve"]["low"][i],
                 c["curve"]["high"][i],
                 "Sí" if spend <= c["highest"] else "No",
@@ -109,7 +150,7 @@ def workbook(data: dict[str, Any]) -> bytes:
             for c in channels
             for i, spend in enumerate(c["curve"]["spend"])
         ],
-        [None, MONEY, MONEY, MONEY],
+        [None, MONEY, MONEY, MONEY, MONEY],
     )
     _shop(book, data)
     _sheet(
@@ -128,7 +169,7 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
     """Sheets that exist only when the client gave the data for them."""
     shop, currency = data["shop"], data["currency"]
     names = {c["channel"]: c["name"] for c in data["channels"]} | {"total": "Todos"}
-    ends = (("minimo", "mínimo"), ("maximo", "máximo"))
+    ends = (("", "estimación"), ("_minimo", "mínimo"), ("_maximo", "máximo"))
     if shop["budget"]:
         metrics = (
             ("ventas", "Ventas de la publicidad"),
@@ -143,11 +184,11 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
             + ["Probabilidad de ganar más que hoy"],
             [
                 [row["gasto"]]
-                + [row[f"{key}_{end}"] for key, _ in metrics for end, _ in ends]
+                + [row[f"{key}{end}"] for key, _ in metrics for end, _ in ends]
                 + [None if row["nivel"] == 1 else row["probabilidad"]]
                 for row in shop["budget"]["levels"]
             ],
-            [*[MONEY] * 7, SHARE],
+            [*[MONEY] * 10, SHARE],
         )
     if shop["profit"]:
         _sheet(
@@ -157,6 +198,7 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
                 "Canal",
                 f"Gasto ({currency})",
                 "Ventas que trajo",
+                "Beneficio, estimación",
                 "Beneficio, mínimo",
                 "Beneficio, máximo",
                 "Probabilidad de haber ganado dinero",
@@ -166,13 +208,14 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
                     names[row["canal"]],
                     row["gasto"],
                     row["ventas"],
+                    row["beneficio"],
                     row["beneficio_minimo"],
                     row["beneficio_maximo"],
                     row["probabilidad"],
                 ]
                 for row in shop["profit"]
             ],
-            [None, *[MONEY] * 4, SHARE],
+            [None, *[MONEY] * 5, SHARE],
         )
     if shop["customers"]:
         _sheet(
@@ -180,23 +223,27 @@ def _shop(book: Workbook, data: dict[str, Any]) -> None:
             "Clientes nuevos",
             [
                 "Canal",
-                "Parte de sus ventas a clientes nuevos, mínimo",
+                "Parte de sus ventas a clientes nuevos, estimación",
+                "Parte, mínimo",
                 "Parte, máximo",
-                "Coste de cada cliente nuevo, mínimo",
+                "Coste de cada cliente nuevo, estimación",
+                "Coste, mínimo",
                 "Coste, máximo",
             ],
             [
                 [
                     names[row["canal"]],
+                    row["parte_nuevos"],
                     row["parte_nuevos_minimo"],
                     row["parte_nuevos_maximo"],
+                    row.get("coste_cliente"),
                     row.get("coste_cliente_minimo"),
                     row.get("coste_cliente_maximo"),
                 ]
                 for row in shop["customers"]["channels"]
                 if row["fiable"]
             ],
-            [None, SHARE, SHARE, MONEY, MONEY],
+            [None, *[SHARE] * 3, *[MONEY] * 3],
         )
 
 
@@ -206,9 +253,11 @@ def _notes(book: Workbook, data: dict[str, Any]) -> None:
         f"{data['dates'][-1]}.",
         " ".join(data["headline"]),
         data["caution"],
-        "Las cifras son estimaciones. El mínimo y el máximo dejan fuera el 5 % más bajo y el 5 % "
+        "La estimación es la mejor cifra que da el cálculo, no un dato seguro. El mínimo "
+        "y el máximo dejan fuera el 5 % más bajo y el 5 % "
         "más alto de los resultados posibles.",
-        "Los mínimos y los máximos de varios meses o canales no se pueden sumar entre sí.",
+        "Las estimaciones se pueden sumar. Los mínimos y los máximos de "
+        "varios meses o canales no se pueden sumar entre sí.",
         "«El siguiente euro» es lo que se vendería de más al gastar un poco más desde el nivel "
         "actual. Es el dato para decidir.",
     ]

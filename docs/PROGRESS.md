@@ -467,3 +467,14 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 **Límites**
 - El presupuesto total cuenta solo la primera compra.
 - Todas las cifras son de tiendas inventadas. Ningún cálculo se ha probado con un cliente real.
+
+## Explicación de los CSV y lectura de las cifras (2027-01-01)
+
+**Hecho**
+- `static/guides.js`: guía de cada archivo dentro del paso Archivos, plantilla de ventas para tiendas sin Shopify y cómo sacar el gasto de los demás canales. Las fechas se calculan solas: desde el primer día del mes de hace 36 meses, porque Meta guarda 37.
+- Las pruebas leen los archivos de ejemplo de la pantalla con los lectores de la aplicación.
+- La consulta de clientes nuevos pedía `customers` en lugar de `new_customers`. Corregido.
+- Pantallas, informe y Excel dan primero la mejor estimación y después el rango. Los informes ya guardados conservan el texto anterior hasta repetir el cálculo.
+
+**Sin comprobar**
+- Ningún texto de Shopify se ha ejecutado en una tienda real. Tampoco los pasos de Klaviyo, TikTok, Pinterest, LinkedIn, Microsoft, Amazon ni los informes por región. La pantalla lo dice donde toca.

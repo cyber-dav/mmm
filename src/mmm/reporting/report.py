@@ -2,7 +2,7 @@
 
 import base64
 import mimetypes
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from html import escape
 from pathlib import Path
 from string import Template
@@ -20,7 +20,7 @@ from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.advice import Advice, advice
 from mmm.optimization.profit import break_even
 from mmm.reporting import charts
-from mmm.reporting.formats import between, channel_name, compact, money, number, percent
+from mmm.reporting.formats import brief, channel_name, compact, estimate, money, number, percent
 from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
 
@@ -162,11 +162,11 @@ def _summary(
             "conclusiones.</li>"
         )
     sales = float(run.dataset().table[SALES].sum())
-    _, low, high = interval(model.media_draws().sum(axis=(1, 2)))
-    share = between(percent(low / sales), percent(high / sales))
+    ends = interval(model.media_draws().sum(axis=(1, 2)))
+    share = estimate(*(percent(end / sales) for end in ends))
     items = [
-        f"<strong>La publicidad de pago aportó {share} de las ventas</strong>, "
-        f"{between(*_moneys(low, high, config))} en todo el periodo.",
+        f"<strong>De todas las ventas, la publicidad de pago aportó el {share}</strong>. "
+        f"En dinero, {estimate(*_moneys(ends, config))}, en todo el periodo.",
         _ranking(model),
     ]
     if budget is not None:
@@ -174,8 +174,8 @@ def _summary(
     return "".join(f"<li>{item}</li>" for item in items)
 
 
-def _moneys(low: float, high: float, config: ClientConfig) -> tuple[str, str]:
-    return money(low, config.currency), money(high, config.currency)
+def _moneys(values: Iterable[float], config: ClientConfig) -> list[str]:
+    return [money(value, config.currency) for value in values]
 
 
 def _ranking(model: PyMCMarketingMMM) -> str:
@@ -217,10 +217,11 @@ def _contributions(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, s
     rows = []
     for row in parts.to_dict("records"):
         name, low, high = channel_name(str(row["canal"])), row["minimo"], row["maximo"]
-        share = f"{percent(low / total)} a {percent(high / total)}"
+        ends = (row["media"], low, high)
+        share = brief(*(percent(end / total) for end in ends))
         if row["canal"] in model.channels:
             chart.append((name, row["media"] / total, low / total, high / total, share))
-        rows.append((name, share, " a ".join(_moneys(low, high, config))))
+        rows.append((name, share, brief(*_moneys(ends, config))))
     return {
         "contributions_chart": charts.ranges(
             sorted(chart, key=lambda r: -r[1]),
@@ -243,7 +244,7 @@ def _returns(config: ClientConfig, model: PyMCMarketingMMM) -> dict[str, str]:
         rows: list[charts.Row] = []
         for row in table:
             value, low, high = row[metric], row[f"{metric}_minimo"], row[f"{metric}_maximo"]
-            words = f"{number(low, 1)} a {number(high, 1)}"
+            words = brief(*(number(x, 1) for x in (value, low, high)))
             rows.append((channel_name(str(row["canal"])), value, low, high, words))
         columns.append([row[4] for row in rows])
         ordered = sorted(rows, key=lambda r: -r[1])
@@ -278,8 +279,10 @@ def _google(run: Run) -> str:
     rows = [
         (
             channel_name(row["canal"]),
-            f"{number(row['roas_marginal_minimo'], 1)} a {number(row['roas_marginal_maximo'], 1)}",
-            f"{number(row['roas_minimo'], 1)} a {number(row['roas_maximo'], 1)}",
+            *(
+                brief(*(number(row[f"{metric}{end}"], 1) for end in ("", "_minimo", "_maximo")))
+                for metric in ("roas_marginal", "roas")
+            ),
         )
         for row in reading["channels"]
     ]
@@ -323,12 +326,11 @@ def _curves(config: ClientConfig, model: PyMCMarketingMMM) -> str:
 
 
 def _budget_sentence(config: ClientConfig, budget: dict[str, Any]) -> str:
-    _, low, high = budget["gain"]
-    amounts = " y ".join(_moneys(low, high, config))
+    amounts = estimate(*_moneys(budget["gain"], config))
     if budget["verdict"] == "recomendado":
         return (
             f"<strong>Repartir el mismo presupuesto de otra forma daría más ventas</strong>, según "
-            f"el modelo: entre {amounts} más por {unit(config)}."
+            f"el modelo. Por {unit(config)}, {amounts}."
         )
     if budget["verdict"] == "bloqueado":
         return "<strong>No se recomienda ningún reparto de presupuesto</strong> con este análisis."
@@ -336,7 +338,7 @@ def _budget_sentence(config: ClientConfig, budget: dict[str, Any]) -> str:
         return f"<strong>Este reparto vendería menos</strong>: el cambio sería de {amounts}."
     return (
         f"<strong>No concluyente: no está claro que otro reparto venda más.</strong> El cambio "
-        f"estaría entre {amounts} por {unit(config)}."
+        f"por {unit(config)} sería de {amounts}."
     )
 
 
@@ -353,7 +355,7 @@ def _budget(config: ClientConfig, budget: dict[str, Any] | None) -> str:
             channel_name(row["canal"]),
             money(row["gasto_actual"], config.currency),
             money(row["gasto_nuevo"], config.currency),
-            " a ".join(_moneys(row["cambio_minimo"], row["cambio_maximo"], config)),
+            brief(*_moneys((row[f"cambio{end}"] for end in ("", "_minimo", "_maximo")), config)),
         )
         for row in budget["channels"]
     ]
@@ -430,7 +432,7 @@ def _controls(config: ClientConfig, model: PyMCMarketingMMM) -> str:
     rows = [
         (
             channel_name(str(row["variable"])),
-            " a ".join(_moneys(row["minimo"], row["maximo"], config)),
+            brief(*_moneys((row["media"], row["minimo"], row["maximo"]), config)),
         )
         for row in model.control_effects().to_dict("records")
     ]

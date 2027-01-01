@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from mmm.config import ClientConfig, ExtraConfig
+from mmm.config import ClientConfig, ExtraConfig, ExtraKind
 from mmm.ingest.extras import (
     CHANNEL,
     KINDS,
     ORDERS,
+    SEARCH_CONSOLE,
     SEARCHES,
     complete_profit,
     plain,
@@ -18,14 +19,21 @@ from mmm.ingest.extras import (
     split_customers,
 )
 from mmm.ingest.schema import (
+    AUTOMATIC_EMAILS,
+    CLICKS,
     DATE,
     DISCOUNTS,
+    EMAIL_VALUE,
     EMAILS,
     GROSS_SALES,
+    IMPRESSIONS,
     NO_ZONE,
     PROMOTION,
     SALES,
     SALES_CHANNEL,
+    SEO,
+    SEO_BRAND,
+    SEO_GENERIC,
     SPEND,
     ZONE,
     DataError,
@@ -93,8 +101,8 @@ def join_extras(
         _customers(joined, files["customers"], config)
     if "profit" in files:
         _profit(joined, files["profit"], config)
-    if "emails" in files:
-        _emails(joined, files["emails"], config, days)
+    _emails(joined, files, config, days)
+    _search_console(joined, files, config)
     if "trends" in files:
         _trends(joined, files["trends"], config)
     if "sales_channels" in files:
@@ -232,26 +240,116 @@ def _profit(joined: Joined, rows: pd.DataFrame, config: ClientConfig) -> None:
         )
 
 
-def _emails(joined: Joined, rows: pd.DataFrame, config: ClientConfig, days: Range) -> None:
-    first, last = rows[DATE].min(), rows[DATE].max()
-    columns = _by_period(rows, joined.table, config, KINDS["emails"].label, sparse=True)
-    # The file only lists what was sent, so a day without a row is a day without emails. At
-    # the edges a week is not complete, and its emails would be lost.
-    if config.frequency == "weekly":
-        monday = rows[DATE] - pd.to_timedelta(rows[DATE].dt.day_of_week, unit="D")
-        sent = rows.groupby(monday)[EMAILS].sum()
-        inside = sent.reindex(pd.DatetimeIndex(joined.table[DATE]))
-        columns = pd.DataFrame({EMAILS: inside.to_numpy()})
-    columns = columns.fillna(0.0)
-    if not columns[EMAILS].any():
-        raise DataError("Los envíos de correos no coinciden en fechas con las ventas")
-    _add(joined, columns, KINDS["emails"].label)
-    quiet = pd.Timedelta(days=QUIET_DAYS)
-    if first > days[0] + quiet or last < days[1] - quiet:
+def _emails(
+    joined: Joined, files: dict[ExtraKind, pd.DataFrame], config: ClientConfig, days: Range
+) -> None:
+    """Campaigns and automatic emails, and the sales that the email tool claims for both."""
+    kinds: dict[ExtraKind, str] = {"emails": EMAILS, "email_flows": AUTOMATIC_EMAILS}
+    found = {kind: _sent(joined, files[kind], kind, config) for kind in kinds if kind in files}
+    for kind, columns in found.items():
+        label = KINDS[kind].label
+        if not columns[kinds[kind]].any():
+            raise DataError(f"Los envíos de {label} no coinciden en fechas con las ventas")
+        _add(joined, columns[[kinds[kind]]], label)
+        first, last = files[kind][DATE].min(), files[kind][DATE].max()
+        quiet = pd.Timedelta(days=QUIET_DAYS)
+        if first > days[0] + quiet or last < days[1] - quiet:
+            joined.warn(
+                f"{kind}_coverage",
+                f"Solo hay {label} del {first:%d/%m/%Y} al {last:%d/%m/%Y}. Fuera de esas fechas "
+                "se cuenta como que no se envió ninguno. Comprueba que es así",
+            )
+    valued = [columns[EMAIL_VALUE] for columns in found.values() if EMAIL_VALUE in columns]
+    if valued and len(valued) == len(found):
+        joined.table[EMAIL_VALUE] = sum(valued[1:], valued[0]).to_numpy()
+    elif valued:
         joined.warn(
-            "emails_coverage",
-            f"Solo hay correos del {first:%d/%m/%Y} al {last:%d/%m/%Y}. Fuera de esas fechas se "
-            "cuenta como que no se envió ninguno. Comprueba que es así",
+            "email_value",
+            "Solo uno de los dos archivos de correos dice cuánto vendió, así que no se comparan "
+            "las ventas que se atribuye la herramienta de envíos",
+        )
+
+
+def _sent(
+    joined: Joined, rows: pd.DataFrame, kind: ExtraKind, config: ClientConfig
+) -> pd.DataFrame:
+    """Emails by period. The file only lists what was sent, so a day without a row is a zero."""
+    label = KINDS[kind].label
+    rows = rows.fillna(0.0)
+    if kind == "email_flows":  # unlike campaigns, they go out every day
+        found = rows[DATE].drop_duplicates()
+        by_week = len(found) >= 3 and found.dt.day_of_week.nunique() == 1
+        by_month = len(found) >= 3 and (found.dt.day == 1).all()
+        if by_month or (by_week and (config.frequency == "daily" or found.iloc[0].day_of_week)):
+            raise DataError(
+                f"El archivo de {label} no va por días. Descárgalo con la opción «Daily»"
+            )
+    # A week at the edges is not complete in the file, and its emails would be lost.
+    when = rows[DATE]
+    if config.frequency == "weekly":
+        when = when - pd.to_timedelta(when.dt.day_of_week, unit="D")
+    sent = rows.drop(columns=[DATE]).groupby(when).sum()
+    return sent.reindex(pd.DatetimeIndex(joined.table[DATE])).fillna(0.0).reset_index(drop=True)
+
+
+def _search_console(
+    joined: Joined, files: dict[ExtraKind, pd.DataFrame], config: ClientConfig
+) -> None:
+    """Free searches in Google, with and without the name of the shop."""
+    found = {}
+    for kind in SEARCH_CONSOLE:
+        if kind in files:
+            rows = files[kind]
+            days = rows[DATE].nunique()
+            if days < 0.9 * ((rows[DATE].max() - rows[DATE].min()).days + 1):
+                raise DataError(
+                    f"El archivo de {KINDS[kind].label} no va por días. En Search Console, elige "
+                    "la vista diaria del gráfico antes de exportar"
+                )
+            found[kind] = _by_period(rows, joined.table, config, KINDS[kind].label)
+    if not found:
+        return
+    total, brand = found.get("search"), found.get("search_brand")
+    metrics = [CLICKS, IMPRESSIONS]
+    if total is None or brand is None:
+        name, alone = (SEO, total) if brand is None else (SEO_BRAND, brand)
+        assert alone is not None
+        columns = alone[metrics].add_prefix(f"{name}_")
+        joined.warn(
+            "search_split",
+            "De Search Console falta el archivo "
+            + ("de la marca" if brand is None else "sin filtros")
+            + ". Con los dos se separa quien busca la tienda por su nombre de quien la descubre",
+        )
+    else:
+        generic = total[metrics] - brand[metrics]
+        both = generic.notna().all(axis=1)
+        if (generic[both].sum() < 0).any():
+            raise DataError(
+                "El archivo de Search Console de la marca tiene más búsquedas que el que no lleva "
+                "filtros. Comprueba que no estén cambiados"
+            )
+        columns = pd.concat(
+            [
+                brand[metrics].add_prefix(f"{SEO_BRAND}_"),
+                generic.clip(lower=0.0).add_prefix(f"{SEO_GENERIC}_"),
+            ],
+            axis=1,
+        ).where(both)
+        if both.any() and bool((generic[both] == 0).all(axis=None)):
+            raise DataError("Los dos archivos de Search Console son iguales. Revisa el filtro")
+    empty = columns.isna().any(axis=1)
+    if empty.all():
+        raise DataError("Search Console no coincide en fechas con las ventas")
+    joined.table = pd.concat([joined.table.reset_index(drop=True), columns], axis=1)
+    if empty.any():
+        first = max(rows[DATE].min() for kind, rows in files.items() if kind in SEARCH_CONSOLE)
+        last = min(rows[DATE].max() for kind, rows in files.items() if kind in SEARCH_CONSOLE)
+        joined.warn(
+            "search_coverage",
+            f"Search Console tiene datos del {first:%d/%m/%Y} al {last:%d/%m/%Y}, así que faltan "
+            f"{int(empty.sum())} de {len(empty)} periodos. Es normal en históricos largos, porque "
+            "solo guarda 16 meses. Esos periodos quedan vacíos, no en cero",
         )
 
 

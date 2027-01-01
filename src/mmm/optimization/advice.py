@@ -44,6 +44,7 @@ class ChannelAdvice:
         step: Spend of the first step.
         target: Spend that the model prefers, to be reached only if sales respond.
         next_euro: Range of the sales that one more euro would bring.
+        likely: Best estimate inside that range.
         pays: Whether that euro earns money with the client's margin: ``gana``, ``pierde``
             or ``dudoso``. None if the margin is not known.
         weak: Whether the data are not enough to measure the channel.
@@ -63,6 +64,7 @@ class ChannelAdvice:
     weak: bool = False
     held: bool = False
     zones: ZoneSays | None = None
+    likely: float | None = None
 
 
 @dataclass(frozen=True)
@@ -196,7 +198,7 @@ def build_advice(
             first[j] = move[j] = 0
         else:
             first[j] = move[j] = 0
-        _, low, high = interval(marginal[:, j])
+        likely, low, high = interval(marginal[:, j])
         channels.append(
             ChannelAdvice(
                 name,
@@ -210,6 +212,7 @@ def build_advice(
                 name in weak,
                 name in held,
                 (zones or {}).get(name),
+                likely,
             )
         )
     width = [

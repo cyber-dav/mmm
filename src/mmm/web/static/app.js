@@ -1,6 +1,7 @@
 // Pages to load the data and calculate, and the way from one page to another.
-import { view, crumb, toast, CHANNELS, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
-import { morePart, connectPart } from "./sources.js";
+import { view, crumb, toast, CHANNELS, FREE, FREE_FILES, CURRENCIES, h, api, complain, busy, go, base, select, codes, field, key, amount, icon, ICONS, notice, card, label, plain, identifier, list, when } from "./core.js";
+import { morePart, freePart, connectPart } from "./sources.js";
+import { guideBox, ownFile, addColumns, spendGuide, overview } from "./guides.js";
 import { SCREENS } from "./screens.js";
 
 const COUNTRIES = { ES: "España", CO: "Colombia", MX: "México", AR: "Argentina", CL: "Chile", PE: "Perú",
@@ -10,22 +11,8 @@ const KINDS = { no: "No usar", fecha: "Fecha", ventas: "Ventas", gasto: "Gasto d
   promocion: "Descuento o promoción", organico: "Visitas orgánicas", busquedas: "Búsquedas de la marca", stock: "Falta de stock", bruto: "Ventas brutas", descuento: "Importe descontado", control: "Otro dato que influye",
   medicion: "Impresiones o clics" };
 export const PLATFORMS = { meta_ads: "Meta Ads", google_ads: "Google Ads" };
-const HELP = {
-  sales: ["En Shopify, entra en Analytics > Informes y pulsa Nueva exploración.",
-    "Abre el editor de consultas, pega el texto de abajo y ejecútalo. Cambia la primera fecha si tienes más historia.",
-    "Comprueba que salen la primera y la última fecha que esperas.", "Pulsa el menú de tres puntos > Exportar > CSV y súbelo tal cual."],
-  meta_ads: ["Abre el Administrador de anuncios, en Campañas, sin ningún filtro.", "Elige las fechas de todo el histórico. Meta guarda unos tres años.",
-    "En Desglose, elige Por tiempo > Día.", "Pulsa Exportar y elige CSV."],
-  google_ads: ["Abre Campañas sin filtros, con las pausadas y las quitadas a la vista.", "Elige las fechas de todo el histórico.",
-    "En Columnas, añade Código de moneda y Coste.", "Pulsa Segmentar > Tiempo > Día, y después Descargar > CSV.",
-    "Si Google no te deja pedir tantos días de una vez, descárgalo por partes y súbelas una a una."],
-};
-const SHOPIFY = `FROM sales
-  SHOW orders, gross_sales, discounts, sales_reversals, net_sales, total_sales
-  TIMESERIES day
-  SINCE 2024-01-01 UNTIL yesterday
-  ORDER BY day ASC
-  LIMIT 1500`;
+// Gema postponed the connections on 2027-01-01: every file is uploaded. The code and its routes stay.
+const CONNECTIONS = false;
 const STEPS = { canales: "Canales", archivos: "Archivos", preguntas: "Preguntas", revisar: "Revisar" };
 const QUESTIONS = {
   stock: ["¿Se agotó algún producto importante?", "Si no lo apuntas, el modelo puede atribuir esa bajada a un canal que no tuvo la culpa.", true],
@@ -39,7 +26,6 @@ const QUESTIONS = {
 const DATE_FORMATS = { "%d/%m/%Y": "Día/mes/año", "%m/%d/%Y": "Mes/día/año", "%d-%m-%Y": "Día-mes-año" };
 let timer = 0;
 let saving = Promise.resolve();
-const help = (key, title = "Cómo sacarlo", more = null) => h("details", {}, h("summary", {}, title), h("ol", { className: "help" }, HELP[key].map((step) => h("li", {}, step))), more);
 
 // Clients
 
@@ -109,7 +95,7 @@ function newClient() {
 
 // Buttons to choose channels. The list changes in place.
 function channelPicker(chosen, changed) {
-  const box = h("div", { className: "chips" });
+  const box = h("div", { className: "stack" });
   const draw = () => {
     const other = h("input", { placeholder: "Otro canal", "aria-label": "Otro canal", maxLength: 40, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } } });
     const add = () => {
@@ -118,14 +104,17 @@ function channelPicker(chosen, changed) {
       if (!chosen.includes(name)) { chosen.push(name); changed(name, true); }
       draw();
     };
-    box.replaceChildren(...[...new Set([...Object.keys(CHANNELS), ...chosen])].map((name) => {
+    const chip = (name) => {
       const on = chosen.includes(name);
       return h("button", { type: "button", className: "chip", "aria-pressed": String(on), onclick: () => {
         if (on) chosen.splice(chosen.indexOf(name), 1); else chosen.push(name);
         changed(name, !on);
         draw();
       } }, icon(on ? "check" : "plus"), label(name));
-    }), h("span", { className: "other" }, other, h("button", { type: "button", onclick: add }, "Añadir")));
+    };
+    const paid = [...new Set([...Object.keys(CHANNELS), ...chosen])].filter((name) => !FREE[name]);
+    box.replaceChildren(h("div", { className: "chips" }, paid.map(chip), h("span", { className: "other" }, other, h("button", { type: "button", onclick: add }, "Añadir"))),
+      h("div", {}, h("h3", {}, "Canales sin pagar anuncios"), h("p", { className: "soft small" }, "No tienen ROAS ni presupuesto. Sirven para no dar a los anuncios ventas que vienen de un correo o de una búsqueda.")), h("div", { className: "chips" }, Object.keys(FREE).map(chip)));
   };
   draw();
   return box;
@@ -194,8 +183,8 @@ function salesPart(state, draw) {
   const sales = state.form.sales;
   const out = [h("div", {}, h("h2", {}, "Ventas de la tienda"), h("p", { className: "soft" }, "Obligatorio. Una fila por día, con todas las ventas.")),
     picker(state, "sales", sales?.original, "Arrastra aquí el archivo de ventas, en CSV o Excel", ".csv,.txt,.xlsx", draw)];
-  const how = [help("sales", "Cómo sacarlo de Shopify", h("pre", { className: "query" }, SHOPIFY)),
-    h("details", {}, h("summary", {}, "Si no usas Shopify"), h("p", { className: "soft small" }, "Prepara un CSV con una fila por día y dos columnas como mínimo: la fecha y las ventas totales de la tienda, no las que se atribuye cada plataforma. Lo ideal son dos años o más."))];
+  const columns = byColumn(state.form);
+  const how = [guideBox("sales", !sales, "Cómo sacarlo de Shopify"), ownFile(columns), addColumns(columns)];
   if (!sales) return card(out, how);
   const kinds = sales.columns.map((role) => role.kind);
   const used = sales.columns.filter((role) => role.kind !== "no");
@@ -218,9 +207,7 @@ function salesPart(state, draw) {
     h("details", { open: !ready }, h("summary", {}, "Ver o corregir las columnas"),
       h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {},
         ["Columna", "Primer valor", "Qué es", ""].map((t) => h("th", {}, t)))), h("tbody", {}, rows)))),
-    h("details", {}, h("summary", {}, "Más opciones y ayuda"), h("div", { className: "stack" }, how, h("details", {}, h("summary", {}, "Dos columnas opcionales que ayudan a acertar"),
-      h("p", { className: "soft small" }, "Búsquedas de la marca: cuánta gente busca la tienda por su nombre. Sirve el índice semanal de Google Trends, repetido en cada día de la semana. Con ellas, el informe mide Google aparte para no darle ventas que habrían llegado igual."),
-      h("p", { className: "soft small" }, "Falta de stock: qué parte del catálogo estaba agotada. Escribe 0,2 si faltaba el 20 %. Si solo sabes las fechas, dilo en el paso Preguntas.")),
+    h("details", {}, h("summary", {}, "Más opciones y ayuda"), h("div", { className: "stack" }, how,
     reading(state, sales))));
   return card(out);
 }
@@ -229,9 +216,9 @@ function sourcePart(state, platform, draw) {
   const title = PLATFORMS[platform];
   const source = state.form.sources[platform];
   const out = [h("h2", {}, title), picker(state, platform, source?.original, `Arrastra aquí el informe de ${title}, en CSV o Excel`, ".csv,.txt,.xlsx", draw)];
-  if (!source) return card(out, help(platform));
+  if (!source) return card(out, guideBox(platform, true));
   const parts = source.more ?? [];
-  const more = [help(platform), h("div", { className: "parts" }, parts.map((part, i) => h("p", {}, icon("file-text"), part.original,
+  const more = [guideBox(platform, false), h("div", { className: "parts" }, parts.map((part, i) => h("p", {}, icon("file-text"), part.original,
     h("button", { className: "link", type: "button", onclick: () => { parts.splice(i, 1); save(state); draw(); } }, "Quitar"))),
     picker(state, `more-${platform}`, null, "¿Vino en varias partes? Añade otra con fechas distintas", ".csv,.txt,.xlsx", draw))];
   const foreign = (source.account_currency ?? state.form.currency) !== state.form.currency;
@@ -286,6 +273,7 @@ function dropSource(state, platform) {
 
 // Where the spend of a channel comes from, or null if it is missing.
 function origin(form, name) {
+  if (FREE[name]) return FREE_FILES[name].some((kind) => form.extras[kind]) ? "En sus propios archivos, sin gasto" : null;
   if (form.sources[name]) return `Informe de ${PLATFORMS[name]}`;
   const column = form.sales?.columns.find((role) => role.kind === "gasto" && identifier(role.name) === name);
   if (column) return `Columna «${column.column}» del archivo de ventas`;
@@ -293,16 +281,19 @@ function origin(form, name) {
   return source ? `Campañas separadas del informe de ${PLATFORMS[source]}` : null;
 }
 
+// Channels whose spend goes in a column of the sales file.
+const byColumn = (form) => form.channels.filter((name) => !PLATFORMS[name] && !FREE[name] && !(["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads")));
+
 function channelsPart(state) {
   const { form } = state;
   if (!form.channels.length) return null;
-  return card(h("h2", {}, "Gasto de cada canal"), h("ul", { className: "origins" }, form.channels.map((name) => {
+  return card(h("h2", {}, "De dónde sale cada canal"), h("ul", { className: "origins" }, form.channels.map((name) => {
     const from = origin(form, name);
     const inside = ["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads");
     return h("li", { className: from ? "" : "missing" }, icon(from ? "check" : "circle-alert"), h("div", {}, h("strong", {}, label(name)),
-      h("p", { className: "soft small" }, from ?? (PLATFORMS[name] ? "Falta. Sube su informe aquí arriba." : inside
+      h("p", { className: "soft small" }, from ?? (PLATFORMS[name] ? "Falta. Sube su informe aquí arriba." : FREE[name] ? "Falta. Sube su archivo aquí arriba." : inside
         ? "Falta. Sale del informe de Google, si el nombre de sus campañas lo dice. Si no, añade una regla en sus «Más opciones y ayuda»."
-        : `Falta. Añade al archivo de ventas una columna «${name}_gasto» con lo gastado cada día.`))));
+        : `Falta. Añade al archivo de ventas una columna «${name}_gasto» con lo gastado cada día.`), !from && byColumn(form).includes(name) ? spendGuide(name) : null)));
   })));
 }
 
@@ -420,13 +411,14 @@ async function dataPage(state, body, wanted) {
         channelPicker(state.form.channels, (name, on) => {
           if (!on) {
             delete state.form.sources[name];
+            for (const kind of FREE_FILES[name] ?? []) delete state.form.extras[kind];
             for (const role of state.form.sales?.columns ?? []) if (role.kind === "gasto" && identifier(role.name) === name) role.kind = "no";
           } else for (const role of state.form.sales?.columns ?? []) if (role.kind === "no" && role.name && identifier(role.name) === name) role.kind = "gasto";
           save(state);
           status();
         })), clientPart(state, draw)],
-      archivos: () => [salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
-        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), channelsPart(state), morePart(state, draw), connectPart(state, draw)],
+      archivos: () => [card(overview(state.form, byColumn(state.form))), salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
+        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), freePart(state, draw), channelsPart(state), morePart(state, draw), CONNECTIONS ? connectPart(state, draw) : null],
       preguntas: () => [card(h("div", {}, h("h2", {}, "Lo que no cuentan los archivos"), h("p", { className: "soft" }, "Son los motivos más habituales de un resultado equivocado. Si no sabes algo, dilo: es mejor que adivinar.")),
         Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw), marginPart(state), testsPart(state, draw)],
       revisar: () => [result],
