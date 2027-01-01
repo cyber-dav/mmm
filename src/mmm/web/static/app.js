@@ -183,8 +183,7 @@ function salesPart(state, draw) {
   const sales = state.form.sales;
   const out = [h("div", {}, h("h2", {}, "Ventas de la tienda"), h("p", { className: "soft" }, "Obligatorio. Una fila por día, con todas las ventas.")),
     picker(state, "sales", sales?.original, "Arrastra aquí el archivo de ventas, en CSV o Excel", ".csv,.txt,.xlsx", draw)];
-  const columns = byColumn(state.form);
-  const how = [guideBox("sales", !sales, "Cómo sacarlo de Shopify"), ownFile(columns), addColumns(columns)];
+  const how = [guideBox("sales", !sales, "Cómo sacarlo de Shopify"), ownFile(), addColumns()];
   if (!sales) return card(out, how);
   const kinds = sales.columns.map((role) => role.kind);
   const used = sales.columns.filter((role) => role.kind !== "no");
@@ -221,21 +220,9 @@ function sourcePart(state, platform, draw) {
   const more = [guideBox(platform, false), h("div", { className: "parts" }, parts.map((part, i) => h("p", {}, icon("file-text"), part.original,
     h("button", { className: "link", type: "button", onclick: () => { parts.splice(i, 1); save(state); draw(); } }, "Quitar"))),
     picker(state, `more-${platform}`, null, "¿Vino en varias partes? Añade otra con fechas distintas", ".csv,.txt,.xlsx", draw))];
-  const foreign = (source.account_currency ?? state.form.currency) !== state.form.currency;
-  const known = source.account_currency && !foreign;
-  if (known) out.push(h("p", { className: "soft" }, `Cuenta en ${source.account_currency}, como la tienda.`));
-  (known ? more : out).push(h("div", { className: "fields" }, field("Moneda de la cuenta de anuncios",
-    select(codes(source.account_currency ?? state.form.currency), source.account_currency ?? state.form.currency, (value) => {
-      source.account_currency = value; save(state); draw();
-    }))));
-  if (foreign) {
-    out.push(h("p", {}, `La tienda vende en ${state.form.currency}, así que hay que convertir el gasto. Es mejor un archivo con el cambio de cada día, con las columnas fecha y cambio.`),
-      picker(state, `rate-${platform}`, source.exchange_rate_original, "Arrastra aquí el archivo CSV del cambio", ".csv", draw),
-      source.exchange_rate_file ? null : h("div", { className: "fields" },
-        field(`O un cambio fijo: cuántos ${state.form.currency} vale 1 ${source.account_currency}`,
-          h("input", { type: "number", min: 0, step: "any", value: source.exchange_rate ?? "",
-            onchange: (e) => { source.exchange_rate = amount(e.target.value); save(state); } }))));
-  }
+  const account = currencyPart(state, platform, draw);
+  (account.known ? more : out).push(...account.fields);
+  if (account.known) out.push(h("p", { className: "soft" }, `Cuenta en ${source.account_currency}, como la tienda.`));
   const suggested = platform === "google_ads" && !source.rules.length ? state.suggested : [];
   const names = [...new Set(source.rules.map((rule) => rule.name).filter(Boolean))];
   const rules = source.rules.map((rule, i) => h("div", { className: "fields" },
@@ -263,6 +250,52 @@ function sourcePart(state, platform, draw) {
   return card(out);
 }
 
+// Currency of the account and how to convert it.
+function currencyPart(state, platform, draw) {
+  const source = state.form.sources[platform];
+  const foreign = (source.account_currency ?? state.form.currency) !== state.form.currency;
+  const fields = [h("div", { className: "fields" }, field("Moneda de la cuenta de anuncios",
+    select(codes(source.account_currency ?? state.form.currency), source.account_currency ?? state.form.currency, (value) => {
+      source.account_currency = value; save(state); draw();
+    })))];
+  if (foreign) {
+    fields.push(h("p", {}, `La tienda vende en ${state.form.currency}, así que hay que convertir el gasto. Es mejor un archivo con el cambio de cada día, con las columnas fecha y cambio.`),
+      picker(state, `rate-${platform}`, source.exchange_rate_original, "Arrastra aquí el archivo CSV del cambio", ".csv", draw),
+      source.exchange_rate_file ? null : h("div", { className: "fields" },
+        field(`O un cambio fijo: cuántos ${state.form.currency} vale 1 ${source.account_currency}`,
+          h("input", { type: "number", min: 0, step: "any", value: source.exchange_rate ?? "",
+            onchange: (e) => { source.exchange_rate = amount(e.target.value); save(state); } }))));
+  }
+  return { fields, known: Boolean(source.account_currency) && !foreign };
+}
+
+// File with the spend of a channel without a known report.
+function spendPart(state, name, draw) {
+  const source = state.form.sources[name];
+  const title = label(name);
+  const out = [h("h2", {}, title), picker(state, `spend-${name}`, source?.original, `Arrastra aquí el gasto de ${title}, en CSV o Excel`, ".csv,.txt,.xlsx", draw)];
+  if (!source) return card(out, spendGuide(name, false));
+  const { columns } = source;
+  const ready = columns.fecha && columns.gasto;
+  const choose = (role, text) => field(text, select({ "": "Elige una", ...Object.fromEntries(source.titles.map((column) => [column, column])) }, columns[role] ?? "", (value) => {
+    if (value) columns[role] = value; else delete columns[role];
+    save(state); draw();
+  }));
+  out.push(h("p", {}, ready ? `Hemos entendido que «${columns.fecha}» es la fecha y «${columns.gasto}» el gasto.` : "No reconocemos los títulos de este archivo. Dinos qué columna es la fecha y cuál el gasto."),
+    h("details", { open: !ready }, h("summary", {}, "Ver o corregir las columnas"), h("div", { className: "fields" }, choose("fecha", "Fecha"), choose("gasto", "Gasto"))));
+  const account = currencyPart(state, name, draw);
+  if (!source.account_currency) out.push(h("p", {}, "El archivo no dice en qué moneda está. Comprueba que es esta:"));
+  out.push(...account.fields);
+  const options = h("details", { open: state.opened === name }, h("summary", {}, "Más opciones y ayuda"), h("div", { className: "stack" }, spendGuide(name, false),
+    h("div", { className: "parts" }, source.more.map((part, i) => h("p", {}, icon("file-text"), part.original,
+      h("button", { className: "link", type: "button", onclick: () => { source.more.splice(i, 1); save(state); draw(); } }, "Quitar"))),
+    ready ? picker(state, `more-${name}`, null, "¿Vino en varias partes? Añade otra con fechas distintas", ".csv,.txt,.xlsx", draw) : null),
+    reading(state, source),
+    h("button", { className: "link", type: "button", onclick: async () => { dropSource(state, name); await save(state); draw(); } }, `Quitar el archivo de ${title}`)));
+  options.addEventListener("toggle", (e) => { if (e.target === options) state.opened = options.open ? name : null; });
+  return card(out, options);
+}
+
 // Without the report, its column of the sales file counts again.
 function dropSource(state, platform) {
   delete state.form.sources[platform];
@@ -274,15 +307,16 @@ function dropSource(state, platform) {
 // Where the spend of a channel comes from, or null if it is missing.
 function origin(form, name) {
   if (FREE[name]) return FREE_FILES[name].some((kind) => form.extras[kind]) ? "En sus propios archivos, sin gasto" : null;
-  if (form.sources[name]) return `Informe de ${PLATFORMS[name]}`;
+  if (PLATFORMS[name] && form.sources[name]) return `Informe de ${PLATFORMS[name]}`;
+  if (form.sources[name]) return form.sources[name].columns.fecha && form.sources[name].columns.gasto ? "En su propio archivo" : null;
   const column = form.sales?.columns.find((role) => role.kind === "gasto" && identifier(role.name) === name);
   if (column) return `Columna «${column.column}» del archivo de ventas`;
   const source = Object.keys(form.sources).find((key) => form.sources[key].rules.some((rule) => rule.contains && identifier(rule.name) === name));
   return source ? `Campañas separadas del informe de ${PLATFORMS[source]}` : null;
 }
 
-// Channels whose spend goes in a column of the sales file.
-const byColumn = (form) => form.channels.filter((name) => !PLATFORMS[name] && !FREE[name] && !(["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads")));
+// Channels whose spend comes in a file of their own, or in a column of the sales file.
+const byFile = (form) => form.channels.filter((name) => !PLATFORMS[name] && !FREE[name] && !(["youtube", "demand_gen"].includes(name) && form.channels.includes("google_ads") && !form.sources[name]));
 
 function channelsPart(state) {
   const { form } = state;
@@ -293,7 +327,7 @@ function channelsPart(state) {
     return h("li", { className: from ? "" : "missing" }, icon(from ? "check" : "circle-alert"), h("div", {}, h("strong", {}, label(name)),
       h("p", { className: "soft small" }, from ?? (PLATFORMS[name] ? "Falta. Sube su informe aquí arriba." : FREE[name] ? "Falta. Sube su archivo aquí arriba." : inside
         ? "Falta. Sale del informe de Google, si el nombre de sus campañas lo dice. Si no, añade una regla en sus «Más opciones y ayuda»."
-        : `Falta. Añade al archivo de ventas una columna «${name}_gasto» con lo gastado cada día.`), !from && byColumn(form).includes(name) ? spendGuide(name) : null)));
+        : form.sources[name] ? "Falta decir qué columna es la fecha y cuál el gasto, aquí arriba." : "Falta. Sube su archivo aquí arriba."))));
   })));
 }
 
@@ -417,8 +451,9 @@ async function dataPage(state, body, wanted) {
           save(state);
           status();
         })), clientPart(state, draw)],
-      archivos: () => [card(overview(state.form, byColumn(state.form))), salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
-        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw))), freePart(state, draw), channelsPart(state), morePart(state, draw), CONNECTIONS ? connectPart(state, draw) : null],
+      archivos: () => [card(overview(state.form, byFile(state.form))), salesPart(state, draw), h("div", { className: "pair" }, Object.keys(PLATFORMS)
+        .filter((name) => state.form.channels.includes(name) || state.form.sources[name]).map((name) => sourcePart(state, name, draw)),
+        byFile(state.form).filter((name) => state.form.sources[name] || !origin(state.form, name)).map((name) => spendPart(state, name, draw))), freePart(state, draw), channelsPart(state), morePart(state, draw), CONNECTIONS ? connectPart(state, draw) : null],
       preguntas: () => [card(h("div", {}, h("h2", {}, "Lo que no cuentan los archivos"), h("p", { className: "soft" }, "Son los motivos más habituales de un resultado equivocado. Si no sabes algo, dilo: es mejor que adivinar.")),
         Object.keys(QUESTIONS).map((key) => questionPart(state, key, draw))), datesPart(state, draw), marginPart(state), testsPart(state, draw)],
       revisar: () => [result],

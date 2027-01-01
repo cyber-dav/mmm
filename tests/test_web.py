@@ -205,6 +205,65 @@ def test_chosen_channels_need_their_spend(web: TestClient) -> None:
     assert web.post(f"{path}/check").json()["ok"]
 
 
+def test_a_channel_can_have_a_file_with_its_spend(web: TestClient, tmp_path: Path) -> None:
+    channels = ["tiktok", "pinterest"]
+    body = {"name": "Tres", "country": "CO", "currency": "COP", "channels": channels}
+    client = web.post("/api/clients", json=body).json()["form"]["client"]
+    path = f"/api/clients/{client}"
+    upload(web, client, "sales", sales())
+    days = pd.date_range("2023-01-02", periods=800)
+
+    def spend(header: str, part: pd.DatetimeIndex) -> bytes:
+        rows = [f"{day:%Y-%m-%d},{10 + day.day}.25" for day in part]
+        return "\n".join([header, *rows]).encode()
+
+    # Its column of the sales file stops counting.
+    form = upload(web, client, "spend-tiktok", spend("Date,Cost (USD)", days)).json()["form"]
+    assert form["sources"]["tiktok"]["account_currency"] == "USD"
+    assert all(role["kind"] != "gasto" for role in form["sales"]["columns"])
+    assert "TikTok está en USD" in web.post(f"{path}/check").json()["error"]
+    form["sources"]["tiktok"]["exchange_rate"] = 4000
+    web.put(path, json=form)
+    assert "Falta el gasto de Pinterest" in web.post(f"{path}/check").json()["error"]
+
+    form = upload(web, client, "spend-pinterest", spend("Jour,Montant", days[:400])).json()["form"]
+    assert form["sources"]["pinterest"]["titles"] == ["Jour", "Montant"]
+    assert "qué columna del archivo de Pinterest" in web.post(f"{path}/check").json()["error"]
+    form["sources"]["pinterest"]["columns"] = {"fecha": "Jour", "gasto": "Montant"}
+    web.put(path, json=form)
+    wrong = upload(web, client, "more-pinterest", spend("Day,Cost", days[400:]))
+    assert "mismos títulos" in wrong.json()["error"]
+    upload(web, client, "more-pinterest", spend("Jour,Montant", days[400:]))
+    # A new version of the first file keeps the columns that were chosen.
+    form = upload(web, client, "spend-pinterest", spend("Jour,Montant", days)).json()["form"]
+    assert form["sources"]["pinterest"]["columns"] == {"fecha": "Jour", "gasto": "Montant"}
+    checked = web.post(f"{path}/check").json()
+    assert checked["ok"], checked
+
+    table = pd.read_csv(tmp_path / "data" / "processed" / client / "dataset.csv")
+    week = sum(10.25 + day.day for day in days[:7])
+    assert table["pinterest_gasto"][0] == pytest.approx(week)
+    assert table["tiktok_gasto"][0] == pytest.approx(week * 4000)
+
+
+def test_only_chosen_channels_take_a_file_with_spend(web: TestClient) -> None:
+    client = new(web)
+    for kind in ("spend-tiktok", "spend-meta_ads", "spend-email", "more-tiktok", "regions-tiktok"):
+        assert upload(web, client, kind, b"fecha,gasto\n2026-11-13,1\n").status_code == 400
+
+
+def test_spend_of_youtube_cannot_come_from_two_files(web: TestClient) -> None:
+    client = new(web)
+    upload(web, client, "sales", sales())
+    form = upload(web, client, "google_ads", google()).json()["form"]
+    form["channels"] = [*{*form["channels"], "youtube"}]
+    form["sources"]["google_ads"]["rules"] = [{"contains": "x", "name": "YouTube"}]
+    web.put(f"/api/clients/{client}", json=form)
+    upload(web, client, "spend-youtube", b"fecha,gasto\n2026-11-13,1\n2026-11-14,1\n")
+    error = web.post(f"/api/clients/{client}/check").json()["error"]
+    assert "YouTube está dos veces" in error
+
+
 def test_email_and_free_searches_need_a_file_and_no_spend(web: TestClient) -> None:
     client = new(web)
     upload(web, client, "sales", sales())

@@ -1,4 +1,4 @@
-"""Readers for CSV files exported by hand from Meta Ads Manager and Google Ads."""
+"""Readers for CSV files with the spend: Meta Ads Manager, Google Ads and any other channel."""
 
 import re
 import unicodedata
@@ -72,7 +72,55 @@ ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         CURRENCY: ("currency code", "codigo de moneda"),
     },
+    # Any other channel. Few of these titles were seen in a real file, so the user can choose.
+    "other": {
+        DATE: (
+            "fecha",
+            "dia",
+            "date",
+            "day",
+            "by day",
+            "start date",
+            "start date (in utc)",
+            "fecha de inicio",
+            "fecha de inicio (en utc)",
+            "fecha de publicacion",
+            "time period",
+            "gregorian date",
+            "periodo de tiempo",
+        ),
+        SPEND: (
+            "gasto",
+            "coste",
+            "costo",
+            "inversion",
+            "importe",
+            "cost",
+            "spend",
+            "spend in account currency",
+            "amount spent",
+            "importe gastado",
+            "total spent",
+            "total gastado",
+            "gasto total",
+            "total cost",
+            "coste total",
+            "costo total",
+        ),
+        IMPRESSIONS: ("impressions", "impresiones", "impr."),
+        CLICKS: ("clicks", "clics"),
+        CURRENCY: (
+            "moneda",
+            "divisa",
+            "codigo de moneda",
+            "currency",
+            "currency code",
+            "account currency",
+            "order currency",
+        ),
+    },
 }
+MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
 def _normalize(header: str) -> str:
@@ -133,12 +181,21 @@ def read_export(
         if len(row) == len(header) and not _is_total_row(row, date_at)
     ]
     dropped = [row for row in rows[position + 1 :] if len(row) != len(header) and any(row)]
+    other = source.platform == "other"
+    if other:  # some platforms sign the file in its last line
+        body, dropped = [[row for row in part if not _is_remark(row)] for part in (body, dropped)]
     if any(not _is_total(" ".join(row).strip()) for row in dropped):
         raise DataError(f"{path.name}: hay filas con distinto número de columnas que la cabecera")
     table = pd.DataFrame(body, columns=range(len(header)))[list(columns.values())]
     table.columns = pd.Index(list(columns))
 
+    if other:
+        table[DATE] = table[DATE].map(_plain_date)
     dates = _row_dates(table, path.name, source, weekly)
+    if other:
+        _check_undated(table, dates, path.name, source)
+        if source.channel != "influencers":  # paid by piece, so their days follow no pattern
+            _check_daily(dates.dropna(), path.name, weekly)
     if by_week and not (weekly and (dates.dropna().dt.day_of_week == 0).all()):
         raise DataError(f"{path.name}: exporta el informe por día en lugar de por semana")
     table = table[dates.notna()]
@@ -179,7 +236,72 @@ def describe_export(path: Path, source: SourceConfig) -> tuple[str | None, list[
     return (found.pop() if len(found) == 1 else None), sorted(names)
 
 
+def describe_spend(path: Path) -> tuple[list[str], dict[str, str], str | None]:
+    """Titles of a file with the spend of a channel, the known ones, and its currency."""
+    rows = read_rows(path)
+    reading = SourceConfig(platform="other", file=path.name, channel="other")
+    position = next((i for i, row in enumerate(rows[:20]) if _is_header(row, reading)), None)
+    if position is None:  # the titles are in the first of the widest rows
+        filled = [sum(map(bool, row)) for row in rows[:20]]
+        position = filled.index(max(filled))
+    header = rows[position]
+    found = {
+        field: header[at]
+        for field, at in _find_columns(header, reading).items()
+        if field in (DATE, SPEND, CURRENCY)
+    }
+    titles = [title for title in dict.fromkeys(header) if title]
+    if len(titles) < 2 or not any(map(any, rows[position + 1 :])):
+        raise DataError(
+            f"{path.name}: debe tener una fila de títulos y, debajo, una fila por día con la "
+            "fecha y el gasto"
+        )
+    currency = None
+    if {DATE, SPEND} <= set(found):
+        currency, _ = describe_export(path, reading)
+    return titles, found, currency
+
+
+def _is_remark(row: list[str]) -> bool:
+    """A line with a single text, which is a note and not a day."""
+    filled = [cell for cell in row if cell]
+    return len(filled) == 1 and re.search(r"[^\W\d_]{3}", filled[0]) is not None
+
+
+def _plain_date(text: str) -> str:
+    """Date without a time at midnight, and with the English month as a number."""
+    text = re.sub(r"[ T]0{1,2}:00(:00)?(\.0+)?$", "", text)
+    if found := re.fullmatch(r"([A-Za-z]{3})[a-z]* (\d{1,2}), (\d{4})", text):
+        month = found[1].lower()
+        if month in MONTHS:
+            return f"{found[3]}-{MONTHS.index(month) + 1:02d}-{int(found[2]):02d}"
+    return text
+
+
+def _check_undated(table: pd.DataFrame, dates: pd.Series, name: str, source: SourceConfig) -> None:
+    """Refuse spend without a date, unless it is the total of the file."""
+    spend = parse_numbers(table[[SPEND]], name, source.decimal)[SPEND].fillna(0.0)
+    lost, kept = spend[dates.isna()], float(spend[dates.notna()].sum())
+    if any(value and abs(value - kept) > max(0.01, 0.005 * kept) for value in lost):
+        raise DataError(f"{name}: hay filas con gasto y sin fecha. Escribe el día de cada gasto")
+
+
+def _check_daily(dates: pd.Series, name: str, weekly: bool) -> None:
+    """Refuse totals by week or month, which would count as spent in a single day."""
+    days = pd.Series(sorted(set(dates)))
+    gaps = days.diff().dropna().dt.days
+    if len(days) >= 6 and (gaps == 7).all() and not (weekly and days[0].day_of_week == 0):
+        raise DataError(f"{name}: tiene una fila por semana. Descárgalo con una fila por día")
+    if len(days) >= 4 and (gaps >= 28).all() and (days.dt.day == 1).all():
+        raise DataError(f"{name}: tiene una fila por mes. Descárgalo con una fila por día")
+
+
 def _no_header(path: Path, source: SourceConfig) -> str:
+    if source.platform == "other":
+        return (
+            f"{path.name}: no encuentro las columnas de fecha y gasto. Indica cuáles son en el "
+            "cuadro de ese canal"
+        )
     return (
         f"{path.name}: no encuentro las columnas de fecha y gasto. Exporta el informe "
         f"desglosado por día ({DAILY_EXPORT[source.platform]}), o indica los nombres con "
@@ -216,7 +338,7 @@ def _check_account_total(
 
 
 def _is_total(cell: str) -> bool:
-    return bool(re.match(r"total(es)?\b\s*(:|$)", _normalize(cell)))
+    return bool(re.match(r"(grand )?total(es)?\b\s*(:|$|(of|de) \d)", _normalize(cell)))
 
 
 def _is_total_row(row: list[str], date_position: int) -> bool:
@@ -227,7 +349,7 @@ def _is_total_row(row: list[str], date_position: int) -> bool:
 def _row_dates(table: pd.DataFrame, name: str, source: SourceConfig, weekly: bool) -> pd.Series:
     if DATE in table:
         text = table[DATE]
-        present = ~text.isin(["", "--"])
+        present = ~text.isin(["", "-", "--"])
         return parse_dates(text[present], name, source.date_format).reindex(table.index)
     # Meta adds an account total: no campaign, and the whole date range or none.
     present = (table[START] != "") & (table[END] != "")

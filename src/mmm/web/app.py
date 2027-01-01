@@ -30,6 +30,7 @@ from mmm.reporting.charts import fit_lines, slots
 from mmm.reporting.formats import channel_name, compact, money, percent
 from mmm.web.connections import connection_routes
 from mmm.web.forms import (
+    REPORTS,
     ClientForm,
     FormError,
     PartForm,
@@ -38,6 +39,7 @@ from mmm.web.forms import (
     events,
     extra_roles,
     suggest_rules,
+    takes_file,
     tidy,
     uploaded_files,
 )
@@ -206,16 +208,34 @@ class Api:
         form = self.space.load(client)
         if kind == "sales":
             form.sales = self.space.add_sales(client, name, content)
-        elif kind in ("meta_ads", "google_ads"):
+        elif kind in REPORTS:
             source = self.space.add_source(client, kind, name, content)  # type: ignore[arg-type]
-            if before := form.sources.get(kind):  # type: ignore[call-overload]
+            if before := form.sources.get(kind):
                 new = {"file", "original", "account_currency", "campaigns", "more"}
                 source = before.model_copy(update=source.model_dump(include=new))
             else:
                 source.rules = suggest_rules(source.campaigns) if kind == "google_ads" else []
-            form.sources[kind] = source  # type: ignore[index]
+            form.sources[kind] = source
+        elif kind.startswith("spend-") and takes_file(form, kind[6:]):
+            source = self.space.add_spend(client, kind[6:], name, content)
+            if before := form.sources.get(kind[6:]):
+                new = {"file", "original", "titles", "more"}
+                if before.titles != source.titles:  # otherwise, what the user chose stays
+                    new |= {"columns"}
+                if source.account_currency:
+                    new |= {"account_currency"}
+                source = before.model_copy(update=source.model_dump(include=new))
+            form.sources[kind[6:]] = source
+        elif kind.startswith("more-") and takes_file(form, kind[5:]) and kind[5:] in form.sources:
+            source = form.sources[kind[5:]]
+            part = self.space.add_spend(client, kind[5:], name, content)
+            if not set(source.columns.values()) <= set(part.titles):
+                raise FormError("Este archivo no tiene los mismos títulos que el primero")
+            if part.account_currency not in (None, source.account_currency or form.currency):
+                raise FormError("Este archivo está en otra moneda que el primero")
+            source.more.append(PartForm(file=part.file, original=part.original))
         elif kind.startswith("more-") and kind[5:] in form.sources:
-            source = form.sources[kind[5:]]  # type: ignore[index]
+            source = form.sources[kind[5:]]
             part = self.space.add_source(client, kind[5:], name, content)  # type: ignore[arg-type]
             if part.account_currency not in (None, source.account_currency):
                 raise FormError("Este archivo está en otra moneda que el primero")
@@ -229,18 +249,22 @@ class Api:
             extra = self.space.add_extra(client, kind[5:], name, content)  # type: ignore[arg-type]
             piece = PartForm(file=extra.file, original=extra.original)
             form.extras[kind[5:]].more.append(piece)  # type: ignore[index]
-        elif kind.startswith("regions-") and kind[8:] in form.sources:
+        elif kind.startswith("regions-") and kind[8:] in REPORTS:
             piece = self.space.add_region_report(form, kind[8:], name, content)  # type: ignore[arg-type]
-            form.sources[kind[8:]].regions.append(piece)  # type: ignore[index]
+            form.sources[kind[8:]].regions.append(piece)
         elif kind == "logo":
             form.logo = self.space.add_logo(client, name, content)
         elif kind.startswith("rate-") and kind[5:] in form.sources:
-            source = form.sources[kind[5:]]  # type: ignore[index]
+            source = form.sources[kind[5:]]
             source.exchange_rate_file = self.space.store(client, "cambio", content)
             source.exchange_rate_original = name
         else:
             raise FormError("Tipo de archivo desconocido")
-        if kind.removeprefix("more-") in ("sales", "meta_ads", "google_ads") or "extra-" in kind:
+        if (
+            kind.removeprefix("more-") in ("sales", *REPORTS)
+            or "extra-" in kind
+            or kind.startswith("spend-")
+        ):
             tidy(form)
         self.space.save(form)
 

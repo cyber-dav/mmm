@@ -234,6 +234,9 @@ const { fetch, location } = await (async () => {
       Object.assign(form.sources[kind.slice(5)], { exchange_rate_file: "cambio", exchange_rate_original: "cambio.csv" });
     } else if (kind.startsWith("more-")) {
       (form.sources[kind.slice(5)].more ??= []).push({ file: "parte", original: "segunda parte.csv" });
+    } else if (kind.startsWith("spend-")) {
+      form.sources[kind.slice(6)] = { file: "gasto", original: "gasto.csv", more: [], regions: [], account_currency: null, campaigns: [], rules: [], partial: false,
+        exchange_rate: null, exchange_rate_file: null, exchange_rate_original: null, decimal: null, date_format: null, titles: ["Fecha", "Campaña", "Coste"], columns: { fecha: "Fecha", gasto: "Coste" } };
     } else if (kind.startsWith("extra-")) {
       const known = data.form.extras[kind.slice(6)];
       form.extras[kind.slice(6)] = known ? copy(known) : invent(kind.slice(6));
@@ -245,7 +248,7 @@ const { fetch, location } = await (async () => {
       const fresh = copy(data.form.sources[kind]);
       form.sources[kind] = { ...fresh, rules: form.sources[kind]?.rules ?? fresh.rules };
     }
-    if (["sales", "meta_ads", "google_ads"].includes(kind) || kind.startsWith("extra-")) tidy(form);
+    if (["sales", "meta_ads", "google_ads"].includes(kind) || kind.startsWith("extra-") || kind.startsWith("spend-")) tidy(form);
     return show(client);
   }
 
@@ -313,17 +316,17 @@ const { fetch, location } = await (async () => {
     for (const [platform, source] of Object.entries(form.sources)) {
       const own = source.account_currency;
       if (own && own !== form.currency && !source.exchange_rate && !source.exchange_rate_file) {
-        throw new Problem(`La cuenta de ${platform === "meta_ads" ? "Meta" : "Google"} está en ${own} y la tienda en ${form.currency}. Indica el cambio`);
+        throw new Problem(`La cuenta de ${label(platform)} está en ${own} y la tienda en ${form.currency}. Indica el cambio`);
       }
     }
     const found = [...fed(form), ...spent(form).map((role) => family(identifier(role.name)))];
-    if (!found.length) throw new Problem("Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué columnas del archivo de ventas son gasto");
+    if (!found.length) throw new Problem("Falta el gasto en publicidad. Sube el archivo de algún canal, o indica qué columnas del archivo de ventas son gasto");
     for (const [name, kinds] of Object.entries(FREE_FILES)) {
       if (form.channels.includes(name) && !kinds.some((kind) => form.extras[kind])) throw new Problem(`Falta el archivo de ${label(name)}. Súbelo en el paso Archivos o quita ese canal en el paso Canales`);
     }
     const missing = form.channels.filter((name) => !found.includes(name) && !FREE[name]);
     if (missing.length) {
-      throw new Problem(`Falta el gasto de ${missing.map(label).join(" y ")}. Sube su informe o añade su gasto como una columna del archivo de ventas. Si no se usa, quítalo en el paso Canales`);
+      throw new Problem(`Falta el gasto de ${missing.map(label).join(" y ")}. Sube su archivo en el paso Archivos. Si no se usa, quítalo en el paso Canales`);
     }
     for (const [question, text] of Object.entries(data.marks)) {
       const given = form.answers[question];

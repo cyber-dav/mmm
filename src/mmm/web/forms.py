@@ -53,12 +53,15 @@ Kind = Literal[
     "no",
 ]
 Platform = Literal["meta_ads", "google_ads"]
+# What a file with the spend of any other channel has.
+SpendColumn = Literal["fecha", "gasto", "currency"]
 Question = Literal[
     "iva", "devoluciones", "paises", "presupuesto", "stock", "promociones", "pedidos"
 ]
 SEARCHES = "busquedas_marca"
 STOCK = "sin_stock"
 GOOGLE = "google_ads"
+REPORTS = ("meta_ads", GOOGLE)
 GROSS_WORDS = {"ventas_brutas", "gross_sales"}
 DISCOUNT_WORDS = {"descuentos", "discounts"}
 GOOGLE_BRAND, GOOGLE_GENERIC = "google_marca", "google_generica"
@@ -251,6 +254,9 @@ class SourceForm(StrictModel):
     exchange_rate_original: str | None = None
     partial: bool = False
     rules: list[RuleForm] = Field(default_factory=list)
+    # Only for channels without a known report: titles of the file, and which one is each thing.
+    titles: list[str] = Field(default_factory=list)
+    columns: dict[SpendColumn, str] = Field(default_factory=dict)
     decimal: Literal[",", "."] | None = None
     date_format: str | None = None
 
@@ -266,7 +272,8 @@ class ClientForm(StrictModel):
     currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
     frequency: Literal["weekly", "daily"] = "weekly"
     sales: SalesForm | None = None
-    sources: dict[Platform, SourceForm] = Field(default_factory=dict)
+    # By platform, or by channel when it has a file with its spend.
+    sources: dict[str, SourceForm] = Field(default_factory=dict)
     extras: dict[ExtraKind, ExtraForm] = Field(default_factory=dict)
     commercial_dates: list[CommercialDateForm] = Field(default_factory=list)
     # Channels that the client works with. Empty in clients created before this existed.
@@ -404,7 +411,12 @@ def suggest_rules(campaigns: list[str]) -> list[RuleForm]:
     return [RuleForm(contains=text, name=NAMES[channel]) for text, channel in rules]
 
 
-def own_channels(platform: Platform, source: SourceForm) -> list[str]:
+def takes_file(form: ClientForm, channel: str) -> bool:
+    """Whether a channel can have a file with its spend, without being a known platform."""
+    return channel in form.channels and channel not in (*REPORTS, *FREE)
+
+
+def own_channels(platform: str, source: SourceForm) -> list[str]:
     """Channels that a report feeds: the main one and those of its rules."""
     named = [slug(rule.name) for rule in source.rules if rule.contains.strip()]
     main: str = platform
@@ -462,7 +474,7 @@ def _require_channels(form: ClientForm, found: list[str]) -> None:
             "de su cuadro."
         )
     else:
-        how = "Sube su informe o añade su gasto como una columna del archivo de ventas."
+        how = "Sube su archivo en el paso Archivos."
     raise FormError(f"Falta el gasto de {names}. {how} Si no se usa, quítalo en el paso Canales")
 
 
@@ -618,7 +630,14 @@ def to_config(form: ClientForm) -> ClientConfig:
     google: list[str] = []
     repeated_in: list[str] = []
     in_both: list[str] = []
+    from_files: set[str] = set()
     for platform, source in form.sources.items():
+        name = channel_name(platform)
+        if platform not in REPORTS and not {"fecha", "gasto"} <= set(source.columns):
+            raise FormError(
+                f"Indica qué columna del archivo de {name} es la fecha y cuál el gasto, en el paso "
+                "Archivos"
+            )
         rules = [
             CampaignRule(contains=rule.contains, channel=_identifier(rule.name, rule.contains))
             for rule in source.rules
@@ -626,22 +645,29 @@ def to_config(form: ClientForm) -> ClientConfig:
         ]
         own = own_channels(platform, source)
         if twice := in_sales & {platform, *own}:
-            repeated_in.append(NAMES[platform])
+            repeated_in.append(name)
             in_both += [r.column for r in used if r.kind == "gasto" and slug(r.name) in twice]
+        if twice := from_files & set(own):
+            raise FormError(
+                f"El gasto de {' y '.join(map(channel_name, sorted(twice)))} está dos veces: en su "
+                "archivo y en las campañas separadas de otro informe. Quita uno de los dos"
+            )
+        from_files |= set(own)
         channels += own
         if platform == GOOGLE:
             google = own
         foreign = source.account_currency not in (None, form.currency)
         if foreign and not (source.exchange_rate or source.exchange_rate_file):
             raise FormError(
-                f"La cuenta de {NAMES[platform]} está en {source.account_currency} y la tienda en "
+                f"La cuenta de {name} está en {source.account_currency} y la tienda en "
                 f"{form.currency}. Indica el cambio"
             )
         fixed = foreign and not source.exchange_rate_file
         sources.append(
             SourceConfig(
-                platform=platform,
+                platform=platform if platform in REPORTS else "other",  # type: ignore[arg-type]
                 file=source.file,
+                columns={str(field): title for field, title in source.columns.items()},
                 more_files=[part.file for part in source.more],
                 region_files=[part.file for part in source.regions],
                 channel=own[0],
@@ -664,8 +690,8 @@ def to_config(form: ClientForm) -> ClientConfig:
         )
     if not channels:
         raise FormError(
-            "Falta el gasto en publicidad. Sube el informe de Meta o de Google, o indica qué "
-            "columnas del archivo de ventas son gasto"
+            "Falta el gasto en publicidad. Sube el archivo de algún canal, o indica qué columnas "
+            "del archivo de ventas son gasto"
         )
     _require_channels(form, channels)
     controls = [

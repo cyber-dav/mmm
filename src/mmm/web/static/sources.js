@@ -1,5 +1,5 @@
 // More files that make the result better, and the connection with the platforms.
-import { CHANNELS, FREE_FILES, h, api, complain, busy, base, select, field, icon, notice, card, list, when } from "./core.js";
+import { FREE_FILES, h, api, complain, busy, base, select, field, icon, notice, card, list, when } from "./core.js";
 import { picker, save, PLATFORMS } from "./app.js";
 import { guide, guideBox } from "./guides.js";
 
@@ -49,7 +49,7 @@ export function freePart(state, draw) {
 export function morePart(state, draw) {
   const ready = Object.keys(state.form.extras).length;
   const parts = boxes(state, Object.keys(MORE).filter((kind) => !chosenFree(state.form).includes(kind)), draw);
-  const zones = Object.entries(state.form.sources).map(([platform, source]) => h("div", { className: "stack" }, h("p", {}, `Gasto por zona en ${PLATFORMS[platform]}`), h("p", { className: "soft small" }, ZONE_SPEND[platform]),
+  const zones = Object.entries(state.form.sources).filter(([platform]) => PLATFORMS[platform]).map(([platform, source]) => h("div", { className: "stack" }, h("p", {}, `Gasto por zona en ${PLATFORMS[platform]}`), h("p", { className: "soft small" }, ZONE_SPEND[platform]),
     source.regions.map((part, i) => h("p", {}, part.original, " ", h("button", { className: "link", type: "button", onclick: () => { source.regions.splice(i, 1); save(state); draw(); } }, "Quitar"))),
     picker(state, `regions-${platform}`, null, "Arrastra aquí el informe por región", FILES, draw)));
   return card(h("div", {}, h("h2", {}, "Datos que ayudan a acertar más"), h("p", { className: "soft" }, `Todos son opcionales.${ready ? ` Has añadido ${ready}.` : ""} Los dos primeros sirven para preparar pruebas y afinar los consejos.`)), h("div", { className: "folds" }, parts, zones.length ? h("details", {}, h("summary", {}, icon("plus"), "Gasto por zona de Meta y Google"), h("div", { className: "pair" }, zones)) : null));
@@ -112,5 +112,5 @@ function servicePart(path, name, [title, permission, keys], status, show) {
     status.connected ? [h("div", { className: "fields" }, field("Traer datos desde", h("input", { type: "date", value: status.start ?? "", onchange: (event) => put({ start: event.target.value }) }))),
       h("label", { className: "check" }, h("input", { type: "checkbox", checked: Boolean(status.regions), onchange: (event) => put({ regions: event.target.checked }) }), "Traer también los datos por zona"),
       h("label", { className: "check" }, h("input", { type: "checkbox", checked: Boolean(status.replace), onchange: (event) => put({ replace: event.target.checked }) }), "Usar lo descargado en lugar del archivo que subí")] : null,
-    name === "shopify" ? h("p", { className: "soft small" }, `Si ${CHANNELS.tiktok} u otro canal va como columna de tu archivo de ventas, sigue subiendo ese archivo a mano: la conexión no lo trae.`) : null));
+    name === "shopify" ? h("p", { className: "soft small" }, `Si el gasto de algún canal va como columna de tu archivo de ventas, sigue subiendo ese archivo a mano: la conexión no lo trae.`) : null));
 }

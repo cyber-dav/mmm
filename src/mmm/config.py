@@ -69,9 +69,9 @@ class CampaignRule(StrictModel):
 
 
 class SourceConfig(StrictModel):
-    """One CSV exported from an advertising platform."""
+    """One CSV exported from an advertising platform, or with the spend of any other channel."""
 
-    platform: Literal["meta_ads", "google_ads"]
+    platform: Literal["meta_ads", "google_ads", "other"]
     file: str
     channel: str
     # The rest of the same report, when the platform only gives it in parts.
