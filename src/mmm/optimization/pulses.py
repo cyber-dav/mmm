@@ -21,7 +21,8 @@ from mmm.optimization.zone_tests import quiet_start
 
 WEEKS, BLOCK = 12, 2
 # Part of the usual spend in the low fortnights. The high ones get what is missing up to double.
-LOW = 0.25
+# With a quarter of the spend instead of none, the trials hardly gained anything.
+LOW = 0.0
 # The usual spend is that of the last quarter.
 RECENT = 13
 

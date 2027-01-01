@@ -494,3 +494,26 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 **Resultados de email y Search Console**
 - `reporting/email.py` lee `email.json`, o lo calcula si el análisis es anterior. Si casi todos los envíos coinciden con promociones, dice «No concluyente» y no da cifra.
 - La tienda inventada de la demo lleva ahora envíos con efecto real y visitas de Search Console. Ningún dato es de un cliente.
+
+## Precisión del total de la publicidad, email y Search Console (2027-01-01)
+
+**Plan:** saber por qué el total sale tan ancho, probar ideas nuevas y decidir cómo entran el email y Search Console. [Cifras completas](research/total_precision.md)
+
+**Hecho**
+- De los 28 puntos del rango, unos 11 son por los datos. El resto, por no haber visto nunca la tienda sin anuncios.
+- `optimization/pulses.py`: calendario de quincenas con cada canal apagado o al doble. Sin pantalla.
+- El modelo y `zone_tests.py` admiten una prueba con todos los canales apagados a la vez en unas zonas (canal `todos`). Sin pantalla.
+- Solo con las quincenas, el rango pasa de 28 a 17 puntos y contiene la verdad en 27 de 29 tiendas. Hoy, en 32 de 43.
+- **Pruebas:** pasan las 420 (408 rápidas y 12 lentas), con ruff y mypy sin avisos.
+- `evaluation/email.py`: ventas de las campañas de email, sin ROAS.
+
+**No salió bien**
+- Más años de datos, otra curva y las búsquedas de la categoría no estrechan el rango sin fallar más.
+- Al añadir la prueba por zonas el rango baja a 13 puntos, pero contiene la verdad en 28 de 33. En las tiendas más difíciles, en 8 de 12: sale demasiado estrecho.
+- Las quincenas suaves (una cuarta parte del gasto) apenas ayudan.
+- Las búsquedas de marca le quitan ventas a Meta. Search Console se enseña, pero no entra en el cálculo.
+- El siguiente euro sigue fallando si hay demanda oculta.
+
+**Límites:** en las tiendas inventadas, los anuncios vuelven a rendir en cuanto se encienden. En Meta puede tardar más.
+
+**Espera la decisión de Gema:** hacer alguna de las dos pruebas con un cliente.

@@ -23,7 +23,7 @@ Ocho tiendas: cuatro tipos y las semillas 801 y 802. Código en `notebooks/total
 | Todo apagado en unas zonas, 25 % de error | 16 puntos | 6 de 8 | 19 % |
 | Todo apagado en unas zonas, 18 % de error | 13 puntos | 6 de 8 | 16 % |
 
-- **Cinco años de datos** apenas ayudan con el cálculo actual, y el rango falla más.
+- **Cinco años de datos** apenas ayudan con el cálculo actual.
 - **Suponer que la curva no tiene forma de S** estrecha el rango a base de fallar más. Descartado.
 - **Datos diarios:** sin probar. Las ventas de cada día también tienen siempre anuncios detrás, así que no resuelven lo que más pesa.
 
@@ -39,16 +39,41 @@ Cada canal gasta poco en unas quincenas y mucho en otras, durante 12 semanas y e
 | Todo apagado en unas zonas, 25 % de error | 16 puntos | 19 de 21 | 15 % |
 | **Quincenas a cero y al doble, y zonas** | 12 puntos | 20 de 21 | 11 % |
 
-- **Las dos pruebas juntas** dejan el rango en menos de la mitad y fallan menos que hoy. Una tienda típica pasa de «entre el 21 y el 50 %» a «entre el 20 y el 33 %», con la verdad en el 26 %.
+- **Las dos pruebas juntas** dejan el rango en menos de la mitad y fallan menos que hoy. No se repitió con pruebas medidas de verdad (siguiente apartado). Una tienda típica pasa de «entre el 21 y el 50 %» a «entre el 20 y el 33 %», con la verdad en el 26 %.
 - **Las quincenas suaves ayudan poco.** Hace falta apagar.
 - El rango del ROAS de Meta y Google también se estrecha: el máximo pasa de 6,6 a 3,3 veces el mínimo.
 - El siguiente euro sigue fallando si hay demanda oculta: contiene la verdad en el 79 % de los casos, frente al 71 % de hoy.
 
 Coste en las 12 semanas: un 3,8 % menos de ventas si los canales se apagan y un 2,1 % si bajan a una cuarta parte. En 70 tiendas, el gasto queda casi igual.
 
+La prueba por zonas cuesta un 4,8 % de las ventas durante sus siete semanas y ahorra un 21 % del gasto.
+
 **Sin probar:** que Meta o Google tarden en volver a rendir después de una pausa. En las tiendas inventadas vuelven enseguida.
 
 `optimization/pulses.py` prepara el calendario, lejos de Black Friday y de Navidad.
+
+## Prueba por zonas de principio a fin
+
+Doce tiendas de unos 1.000 pedidos semanales, de los cuatro tipos más difíciles (semillas 821 a 823). La herramienta elige las zonas, mide el resultado y se lo pasa al modelo.
+
+| Cálculo | Anchura del rango | Contiene la verdad | Error del centro |
+|---|---|---|---|
+| Como ahora | 28 puntos | 7 de 12 | 43 % |
+| Como ahora, con demanda compartida | 32 puntos | 10 de 12 | 26 % |
+| Prueba por zonas | 16 puntos | 9 de 12 | 23 % |
+| Prueba por zonas y quincenas | 13 puntos | 8 de 12 | 18 % |
+| Las dos, con demanda compartida | 14 puntos | 7 de 12 | 19 % |
+
+El centro acierta más, pero el rango sale demasiado estrecho. Sumando todas las rondas:
+
+| Cálculo | Contiene la verdad | Anchura |
+|---|---|---|
+| Como ahora | 32 de 43 | 28 puntos |
+| **Solo quincenas** | **27 de 29** | **17 puntos** |
+| Solo zonas | 40 de 49 | 16 puntos |
+| Quincenas y zonas | 28 de 33 | 13 puntos |
+
+**Conclusión:** las quincenas son la opción más fiable. La prueba por zonas las complementa, pero su rango habría que ensancharlo antes de fiarse de él.
 
 ## Email
 

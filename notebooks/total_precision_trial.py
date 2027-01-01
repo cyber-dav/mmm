@@ -47,6 +47,7 @@ from mmm.synthetic.zones import SpendChange, generate_zones
 # - mailpromo: the same, when it only sends them in promotions.
 # - mailunseen: it sends them and the model does not know.
 # - soft: as pulses, with a quarter of the usual spend or 1.75 times as much.
+# - common: what all the channels share counts as demand (``shared_demand``).
 # - zonesNN: all the channels off in some zones, with an error of NN % of what they sell.
 # - allzones: a shop of 1,000 orders a week switches everything off in some zones, and the
 #   tool chooses them, measures the result and gives it to the model. Nothing is assumed.
@@ -73,7 +74,13 @@ STAGES: dict[str, tuple[tuple[int, ...], tuple[str, ...], tuple[str, ...]]] = {
     "zones": (
         (821, 822, 823),
         ("base", "hidden_demand", "demand_driven", "s_curve"),
-        ("plainzones", "allzones", "allzones+pulses"),
+        (
+            "plainzones",
+            "allzones",
+            "allzones+pulses",
+            "plainzones+common",
+            "allzones+pulses+common",
+        ),
     ),
     "mailpromo": ((801, 802), ("base", "hidden_demand"), ("mailpromo",)),
     "mail": ((801, 802), ("base", "hidden_demand", "demand_driven"), ("mail", "mailunseen")),

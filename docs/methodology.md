@@ -129,6 +129,16 @@ Quien busca la tienda por su nombre ya venía con intención de comprar. Si el m
 - En 1.944 casos inventados, el rango contuvo la verdad en el 88 %; promete el 90 %.
 - El resultado pasa al modelo como un experimento más. Si la prueba sale plana o al revés de lo esperado, el motor no admite ese signo: se le da el cambio mínimo con su error, que equivale a decir que el canal vende poco.
 
+### Email y Search Console
+
+Las campañas de email son un factor más del modelo. `evaluation/email.py` da sus ventas con rango, sin ROAS. Si los envíos casi siempre coinciden con promociones, la cifra se marca como no fiable. Los correos automáticos y Search Console no entran: siguen a las ventas o a los anuncios.
+
+### Pruebas de toda la publicidad
+
+Para saber cuánto se vendería sin anuncios hay que verlo. Hay dos formas, y [se suman](research/total_precision.md):
+- **Quincenas** (`optimization/pulses.py`): 12 semanas con cada canal apagado o al doble, en orden sorteado. El modelo lo aprovecha sin cambiar nada.
+- **Todo apagado en unas zonas:** un experimento con el canal `todos`. El modelo ajusta la suma de los canales a lo que midió la prueba, con su error.
+
 ### Comparación entre zonas
 
 Si hay ventas y gasto por zona, `evaluation/zone_panel.py` compara cada semana las zonas donde un canal gastó más de lo habitual con las que gastaron menos, y así estima el siguiente euro. No entra en el modelo. Si no confirma un «gana dinero», este pasa a «dudoso»; si dice que un canal dudoso pierde, se da por perdido. No se enseña como ROAS: si la plataforma reparte sola el gasto entre zonas, sale demasiado alto.
