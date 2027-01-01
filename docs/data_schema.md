@@ -64,13 +64,18 @@ Opcionales. Cada uno se indica en `extras`, en la configuración, con su tipo (`
 |---|---|---|
 | `customers` | Fecha, cliente nuevo o recurrente, ventas netas | `ventas_nuevos`, `ventas_recurrentes` y, si viene, `clientes_nuevos` |
 | `profit` | Fecha y dos de estas tres: coste de los productos, ventas con coste apuntado, beneficio bruto | `coste_producto`, `ventas_con_coste`, `beneficio_bruto`. El margen es beneficio entre ventas con coste |
-| `emails` | Fecha de envío, destinatarios | `correos_enviados`. Una semana sin envíos es un cero |
+| `emails` | Campañas: fecha de envío, destinatarios y, si viene, ventas atribuidas | `correos_enviados`. Una semana sin envíos es un cero |
+| `email_flows` | Correos automáticos, por día: fecha, entregados y, si viene, ventas atribuidas | `correos_automaticos`. Si los archivos de correos subidos traen ventas, su suma es `email_valor` |
+| `search` | Informe Rendimiento de Search Console sin filtros, por día. Sirve el ZIP, el Excel o el CSV de fechas | `seo_clics` y `seo_impresiones` si falta el de la marca |
+| `search_brand` | El mismo informe con el filtro de marca | `seo_marca_*`. Lo que queda al restarlo del anterior es `seo_generico_*` |
 | `trends` | El archivo de Google Trends tal cual | `busquedas_marca`. Cada semana de Trends se reparte en sus siete días |
 | `regions` | Fecha, zona, ventas netas y, si viene, pedidos | Tabla aparte `zonas`, por día |
 | `region_spend` | Fecha, zona, canal, gasto en la moneda del cliente | Se suma a `zonas` |
 | `sales_channels` | Fecha, canal de venta, ventas netas | Tabla aparte `canales_venta`, por periodo |
 
 El gasto por zona de Meta y Google va mejor en `region_files`, dentro de su `source`: es el mismo informe con la columna de región, y usa la misma moneda y las mismas reglas. Nunca se suma al gasto total. En `zonas`, una columna de gasto vacía significa que la plataforma no lo da por zona; un cero, que no se gastó. Los nombres de zona se unifican («Bogotá, D.C.» y «Bogota, Colombia» son `bogota`) y lo que no tiene zona va a `sin_zona`.
+
+Search Console guarda 16 meses. En un histórico más largo, las primeras semanas quedan vacías. Los correos automáticos, las ventas que se atribuye la herramienta de envíos y las columnas de Search Console no entran en el modelo: los dos primeros son consecuencia de las visitas y las ventas, y las búsquedas de marca pueden serlo de los anuncios.
 
 Ninguno de estos datos entra en el modelo por sí solo, salvo las búsquedas de marca y, desde la aplicación, los correos, que se añaden como control.
 

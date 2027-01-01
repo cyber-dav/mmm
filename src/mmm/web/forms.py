@@ -122,6 +122,10 @@ ROLE_NAMES = {
     "gasto": "Gasto",
     "canal_venta": "Canal de venta",
     "correos_enviados": "Mensajes enviados",
+    "correos_automaticos": "Mensajes automáticos enviados",
+    "email_valor": "Ventas que se atribuye la herramienta de correos",
+    "clics": "Clics",
+    "impresiones": "Impresiones",
     "busquedas": "Búsquedas de la marca",
 }
 

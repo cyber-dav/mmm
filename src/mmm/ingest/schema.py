@@ -15,6 +15,15 @@ ZONE = "zona"
 NO_ZONE = "sin_zona"
 SALES_CHANNEL = "canal_venta"
 EMAILS = "correos_enviados"
+# Sent by themselves after something that a customer does, so they follow visits and sales.
+AUTOMATIC_EMAILS = "correos_automaticos"
+# Sales that the email tool claims, such as those of an advertising platform.
+EMAIL_VALUE = "email_valor"
+# Google searches without paying, from Search Console. It only keeps 16 months.
+SEO, SEO_BRAND, SEO_GENERIC = "seo", "seo_marca", "seo_generico"
+SEO_COLUMNS = tuple(
+    f"{name}_{metric}" for name in (SEO, SEO_BRAND, SEO_GENERIC) for metric in (CLICKS, IMPRESSIONS)
+)
 PROMOTION = "promocion"
 # Raw amounts of the shop, only used to work out the promotion.
 GROSS_SALES, DISCOUNTS = "ventas_brutas", "descuentos"
@@ -24,7 +33,10 @@ NEW_CUSTOMERS = "clientes_nuevos"
 COST, COSTED, GROSS_PROFIT = "coste_producto", "ventas_con_coste", "beneficio_bruto"
 # Facts about sales that do not enter the model by themselves. Empty means unknown, and
 # returns can make them negative.
-FACTS = (NEW_SALES, RETURNING_SALES, NEW_CUSTOMERS, COST, COSTED, GROSS_PROFIT)
+FACTS = (
+    NEW_SALES, RETURNING_SALES, NEW_CUSTOMERS, COST, COSTED, GROSS_PROFIT, EMAIL_VALUE,
+    *SEO_COLUMNS,
+)  # fmt: skip
 ORGANIC_METRIC = "visitas"
 
 

@@ -101,7 +101,16 @@ class SourceConfig(StrictModel):
 
 
 ExtraKind = Literal[
-    "customers", "profit", "regions", "region_spend", "sales_channels", "emails", "trends"
+    "customers",
+    "profit",
+    "regions",
+    "region_spend",
+    "sales_channels",
+    "emails",
+    "trends",
+    "email_flows",
+    "search",
+    "search_brand",
 ]
 
 
