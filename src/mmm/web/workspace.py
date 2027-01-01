@@ -10,7 +10,7 @@ from mmm.config import ExtraKind, SourceConfig, save_config
 from mmm.features.design import CALENDAR
 from mmm.ingest.build import Dataset, build_dataset
 from mmm.ingest.extras import extra_rows, find_header
-from mmm.ingest.platforms import describe_export, read_export
+from mmm.ingest.platforms import describe_export, describe_spend, read_export
 from mmm.ingest.readers import is_bundle, read_rows
 from mmm.ingest.schema import DATE, OPTIONAL_METRICS, DataError
 from mmm.synthetic import generate
@@ -226,6 +226,22 @@ class Workspace:
         except DataError as error:
             raise FormError(readable(form, str(error).replace(name, original))) from error
         return PartForm(file=name, original=original)
+
+    def add_spend(self, client: str, channel: str, original: str, content: bytes) -> SourceForm:
+        """Keep a file with the spend of a channel and recognise its columns."""
+        _reject_spreadsheet(content)
+        name = self.store(client, f"gasto-{channel}", content, _suffix(content))
+        try:
+            titles, columns, currency = describe_spend(self.raw / client / name)
+        except DataError as error:
+            raise FormError(str(error).replace(name, original)) from error
+        return SourceForm(
+            file=name,
+            original=original,
+            account_currency=currency,
+            titles=titles,
+            columns=columns,  # type: ignore[arg-type]
+        )
 
     def add_logo(self, client: str, original: str, content: bytes) -> str:
         """Keep a logo and return its path."""

@@ -7,7 +7,7 @@ import pytest
 
 from mmm.config import SourceConfig
 from mmm.ingest.extras import KINDS, complete, recognise
-from mmm.ingest.platforms import read_export
+from mmm.ingest.platforms import describe_spend, read_export
 from mmm.web.forms import guess_roles
 
 TEXT = (Path(__file__).parents[1] / "src/mmm/web/static/guides.js").read_text(encoding="utf-8")
@@ -15,7 +15,7 @@ SAMPLES = dict(re.findall(r'^  (\w+): \{$.*?^    sample: "(.*?)",$', TEXT, re.M 
 
 
 def test_every_file_has_a_guide() -> None:
-    assert set(SAMPLES) == {"sales", "meta_ads", "google_ads", *KINDS}
+    assert set(SAMPLES) == {"sales", "meta_ads", "google_ads", "spend", *KINDS}
 
 
 def test_the_sales_sample_is_recognised() -> None:
@@ -35,3 +35,12 @@ def test_the_samples_of_the_platforms_are_read(tmp_path: Path, platform: str) ->
     path.write_text(SAMPLES[platform].replace("\\n", "\n"), encoding="utf-8")
     source = SourceConfig(platform=platform, file=path.name, channel="a")  # type: ignore[arg-type]
     assert len(read_export(path, source, "EUR", weekly=False)) > 0
+
+
+def test_the_sample_of_the_other_channels_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "sample.csv"
+    path.write_text(SAMPLES["spend"].replace("\\n", "\n"), encoding="utf-8")
+    _, columns, currency = describe_spend(path)
+    source = SourceConfig(platform="other", file=path.name, channel="tiktok", columns=columns)
+    assert currency == "EUR"
+    assert read_export(path, source, "EUR", weekly=False)["gasto"].tolist() == [42.30, 39.85]

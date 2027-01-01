@@ -38,6 +38,9 @@ FILES = {
     "extra-sales_channels": "canales de venta.csv",
     "extra-regions": "ventas por provincia.csv",
     "extra-region_spend": "gasto por provincia.csv",
+    "extra-emails": "campañas de email.csv",
+    "extra-search": "search console.csv",
+    "extra-search_brand": "search console marca.csv",
 }
 DATES = [
     {
@@ -61,6 +64,38 @@ LATER = 6
 PLAN = "Menos TikTok"
 
 
+# Sales that each email sent brings, and days that Search Console keeps.
+PER_EMAIL = 0.2
+SEARCH_DAYS = 480
+
+
+def free_channels(table: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Campaigns by email, which add their sales to the table, and free searches in Google."""
+    random = np.random.default_rng(7)
+    weeks = pd.to_datetime(table["fecha"])
+    sends = [
+        (week + pd.Timedelta(days=int(day)), int(random.integers(14000, 21000)))
+        for week in weeks
+        for day in sorted(random.choice(7, random.integers(0, 4), replace=False))
+    ]
+    emails = pd.DataFrame(sends, columns=["fecha", "correos"])
+    emails["ingresos"] = (emails["correos"] * random.uniform(0.25, 0.4, len(emails))).round(2)
+    week = emails["fecha"] - pd.to_timedelta(emails["fecha"].dt.day_of_week, unit="D")
+    sent = emails["correos"].groupby(week).sum().reindex(weeks).fillna(0).to_numpy()
+    factor = 1 + PER_EMAIL * sent / table["ventas"]
+    for column in ("ventas", "ventas_con_coste", "beneficio_bruto"):
+        table[column] *= factor
+    days = pd.date_range(end=weeks.iloc[-1] + pd.Timedelta(days=6), periods=SEARCH_DAYS)
+    season = 1 + 0.2 * np.sin(np.arange(SEARCH_DAYS) / 58)
+    brand = (120 * season * random.normal(1, 0.1, SEARCH_DAYS)).round().astype(int)
+    rest = (190 * season**2 * random.normal(1, 0.12, SEARCH_DAYS)).round().astype(int)
+    searches = {
+        name: pd.DataFrame({"Fecha": days, "Clics": clicks, "Impresiones": clicks * shown})
+        for name, clicks, shown in (("search", brand + rest, 24), ("search_brand", brand, 5))
+    }
+    return {"emails": emails, **searches}
+
+
 def files(last: int | None = None, plan: dict[str, float] | None = None) -> dict[str, bytes]:
     """Files of the invented shop.
 
@@ -71,6 +106,7 @@ def files(last: int | None = None, plan: dict[str, float] | None = None) -> dict
     shop = with_customers(generate("base", 42))
     table, random = shop.shop.table.copy(), np.random.default_rng(1)
     size = len(table)
+    free = free_channels(table)
     if plan:
         after = table.index >= size - LATER
         truth = generate("base", 42).marginal_roas
@@ -125,6 +161,7 @@ def files(last: int | None = None, plan: dict[str, float] | None = None) -> dict
         "extra-customers": customers,
         "extra-profit": profit,
         "extra-sales_channels": places,
+        **{f"extra-{kind}": content for kind, content in free.items()},
     }
     if last is not None:
         end = table["fecha"].iloc[last - 1] + pd.Timedelta(days=6)

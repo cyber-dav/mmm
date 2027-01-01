@@ -1,5 +1,5 @@
 // How to get each file: period, detail, breakdown, columns, steps and what to check.
-import { h, icon, list, label, FREE_FILES } from "./core.js";
+import { h, icon, list, label, identifier, FREE_FILES } from "./core.js";
 
 // Meta only keeps 37 months, so every file starts on the first day of the month 36 months ago.
 const today = new Date();
@@ -63,6 +63,16 @@ export const GUIDES = {
     trouble: ["Si Google no deja ver tantos días, ve a Campañas > Estadísticas e informes > Editor de informes y crea una tabla personalizada. Pon Día y Campaña en las filas, las demás columnas como métricas, y descárgala en CSV. Este camino no lo hemos probado.",
       "También puedes descargarlo por partes y añadirlas una a una. No repitas días."],
     note: "Los nombres están comprobados con una descarga real de un mes en español. La de tres años no la hemos probado.",
+  },
+  spend: {
+    detail: "Una fila por día. Si sale una por día y campaña también sirve: la aplicación las suma.", breakdown: "Por día.", brief: "Gasto",
+    columns: [["Día o fecha", "Sitúa el gasto en su día.", YES], ["Gasto o coste", "Es lo invertido en el canal. Sin IVA.", YES],
+      ["Moneda", "Evita mezclar monedas si la cuenta no usa la de la tienda. Si no viene, la eliges al subirlo.", GOOD], ["Impresiones y clics", "Ayudan a ver si el gasto tuvo actividad normal.", NO]],
+    steps: [],
+    sample: "Fecha,Campaña,Moneda,Coste,Impresiones,Clics\n2026-11-01,Vídeo otoño,EUR,42.30,15200,210\n2026-11-02,Vídeo otoño,EUR,39.85,14100,188",
+    check: ["La suma del gasto coincide con el total que muestra la plataforma para esas fechas.", "No hay filas por semana ni por mes.", "Están también las campañas pausadas y las eliminadas."],
+    trouble: ["Si los títulos del archivo se llaman de otra forma, súbelo igual. La aplicación te preguntará qué columna es la fecha y cuál el gasto."],
+    note: "Los títulos y los menús no los hemos probado con una cuenta real y pueden cambiar.",
   },
   regions: {
     detail: "Una fila por día y zona.", breakdown: "Región de envío: provincia, departamento o estado.", brief: "Ventas netas y pedidos",
@@ -153,17 +163,23 @@ export const GUIDES = {
   },
 };
 
-// For the channels whose spend goes in a column of the sales file.
-const BY_DAY = "El gasto de cada día, sumando todas las campañas. Los días sin gasto llevan un 0.";
+// Channels without a report that we know: what changes for each one.
+const BY_HAND = { byHand: true, columns: [["fecha", "El día del gasto. Viene puesta en la plantilla.", YES], ["gasto", "Lo invertido ese día, sin IVA. Los días sin gasto se pueden dejar vacíos.", YES]],
+  sample: "fecha,gasto\n2026-11-01,350.50\n2026-11-02,", trouble: null, note: null };
 const ELSEWHERE = {
-  tiktok: ["En TikTok Ads Manager, entra en Analytics > Informes personalizados y pulsa Crear informe.", "Elige las dimensiones campaña y día, y la métrica coste.", "Pon las mismas fechas que en las ventas. Si no admite tantos días, hazlo por partes.", "Exporta en CSV o Excel y suma el coste de cada día."],
-  pinterest: ["En Pinterest Ads, entra en Informes y crea uno con el gasto por día.", "Pon las mismas fechas que en las ventas y expórtalo en CSV.", "Suma el gasto de cada día."],
-  linkedin: ["En Campaign Manager, abre la cuenta y pulsa Exportar.", "Elige el rendimiento de las campañas, con desglose diario y las mismas fechas que en las ventas.", "Suma el gasto de cada día."],
-  microsoft_ads: ["En Microsoft Advertising, entra en Informes y crea uno de rendimiento de campañas.", "Elige el día como unidad de tiempo, la columna de gasto y las mismas fechas que en las ventas.", "Descárgalo en CSV y suma el gasto de cada día."],
-  amazon_dsp: ["En Amazon Ads, entra en Informes y crea uno diario con el coste.", "Cada descarga suele llegar a unos 120 días y solo guarda unos 24 meses, así que harán falta varias.", "Suma el coste de cada día."],
-  influencers: ["Reúne las facturas y los acuerdos con cada persona.", "Apunta el coste el día en que se publicó el contenido, no el día en que se pagó.", "Si fueron varias publicaciones, reparte el coste entre sus días. Incluye el valor del producto regalado."],
+  tiktok: { steps: ["En TikTok Ads Manager, entra en Analytics > Informes personalizados y pulsa Crear informe.", "Elige como dimensiones la campaña y el día, y como métrica el coste. Añade también impresiones y clics.", "Pon las mismas fechas que en las ventas. Si no admite tantos días, hazlo por partes.", "Pulsa Exportar, elige CSV o Excel y súbelo tal cual."] },
+  pinterest: { period: "Las mismas fechas que las ventas. Pinterest solo deja elegir los últimos 25 meses, así que descárgalo pronto y conserva el archivo.",
+    steps: ["Entra en la cuenta de empresa de Pinterest y abre Administrador de campañas o Informes.", "Pide el gasto por día, con impresiones y clics, y elige las fechas.", "Pulsa Exportar. Se descarga un CSV: súbelo tal cual."] },
+  linkedin: { steps: ["En Campaign Manager, abre la cuenta publicitaria y pulsa Exportar.", "Elige el informe de rendimiento de las campañas.", "Elige el desglose por día y las mismas fechas que en las ventas.", "Descárgalo y súbelo tal cual, con las líneas de título que pone LinkedIn."] },
+  microsoft_ads: { steps: ["En Microsoft Advertising, entra en Informes y crea uno de rendimiento de campañas.", "Elige el día como unidad de tiempo y las mismas fechas que en las ventas.", "Incluye las columnas de gasto, código de moneda, impresiones y clics.", "Descárgalo en CSV y súbelo tal cual, con las líneas de título que pone Microsoft."] },
+  amazon_dsp: { period: "Las mismas fechas que las ventas. Cada descarga suele llegar a unos 120 días y solo se guardan unos 24 meses, así que harán falta varias.",
+    steps: ["En Amazon Ads, entra en Informes y crea uno con una fila por día.", "Incluye el coste total, la moneda, las impresiones y los clics.", "Descarga todas las partes que hagan falta, sin repetir días.", "Sube la primera. Después podrás añadir las demás."] },
+  influencers: { ...BY_HAND, detail: "Una fila por día, con lo que costaron sus publicaciones.", breakdown: "Por día de publicación.",
+    check: ["La suma coincide con las facturas más el valor del producto regalado.", "Cada coste está en el día en que se publicó, no en el que se pagó.", "Están todas las colaboraciones del periodo, también las pequeñas."],
+    steps: ["Reúne las facturas y los acuerdos con cada persona.", "Descarga la plantilla de abajo y ábrela con Excel.", "Apunta el coste el día en que se publicó el contenido, no el día en que se pagó.", "Si fueron varias publicaciones, reparte el coste entre sus días. Incluye el valor del producto regalado.", "Guárdala como CSV o Excel y súbela."] },
 };
-const OTHER_WAY = ["En la plataforma del canal, busca los informes y pide el gasto por día, con las mismas fechas que en las ventas.", "Si no hay plataforma, usa las facturas y apunta el coste el día en que se vio el anuncio.", "Suma el gasto de cada día."];
+const OTHER_WAY = { ...BY_HAND, trouble: GUIDES.spend.trouble, check: ["La suma coincide con las facturas o con el total de la plataforma.", "No hay un total por semana ni por mes."],
+  steps: ["Si el canal tiene una plataforma, busca sus informes y pide el gasto por día, con las mismas fechas que en las ventas. Súbelo tal cual.", "Si no tiene plataforma, descarga la plantilla de abajo y ábrela con Excel.", "Con las facturas, apunta el coste los días en que se vio el anuncio, no el día en que se pagó.", "Guárdala como CSV o Excel y súbela."] };
 
 const copy = (text) => {
   const button = h("button", { type: "button", onclick: async () => {
@@ -179,13 +195,14 @@ const sheet = (head, rows, className) => h("div", { className: "scroll" }, h("ta
 const part = (title, ...rest) => h("div", {}, h("h4", {}, title), rest);
 
 /** Whole explanation of one file. */
-export function guide(kind) {
-  const about = GUIDES[kind];
+export function guide(kind, own = {}) {
+  const about = { ...GUIDES[kind], ...own };
   const [head, ...rows] = about.sample.split("\n").map((line) => line.split(","));
   return h("div", { className: "guide stack" },
     h("dl", {}, [["Periodo", about.period ?? PERIOD], ["Detalle", about.detail], ["Desglose", about.breakdown], ["Formato", about.format ?? "CSV. También se lee un Excel con una sola hoja."]].map(([name, text]) => h("div", {}, h("dt", {}, name), h("dd", {}, text)))),
     part("Columnas que tiene que traer", sheet(["Columna", "Para qué sirve", "¿Hace falta?"], about.columns, "words")),
     part("Cómo sacarlo, paso a paso", h("ol", { className: "help" }, about.steps.map((step) => h("li", {}, step)))),
+    own.byHand ? h("div", {}, template(["gasto"], "plantilla-gasto.csv")) : null,
     about.query ? part("Texto para pegar en Shopify", h("pre", { className: "query" }, about.query), copy(about.query)) : null,
     part("Así queda el archivo", sheet(head, rows, "sample"), h("p", { className: "soft small" }, "Cifras inventadas. Los títulos también se reconocen en inglés.")),
     part("Comprueba antes de subirlo", h("div", { className: "help" }, list(about.check))),
@@ -196,44 +213,43 @@ export function guide(kind) {
 export const guideBox = (kind, open, title = "Cómo sacar este archivo") => h("details", { open }, h("summary", {}, title), guide(kind));
 
 /** How to get the spend of a channel without a report of its own. */
-export const spendGuide = (name) => h("details", {}, h("summary", {}, `Cómo sacar el gasto de ${label(name)}`),
-  h("div", { className: "guide" }, h("ol", { className: "help" }, (ELSEWHERE[name] ?? OTHER_WAY).map((step) => h("li", {}, step)), h("li", {}, `Pon el resultado en la columna «${name}_gasto» del archivo de ventas. ${BY_DAY}`)),
-    h("p", { className: "soft small" }, "Pasos sin probar con una cuenta real. Los nombres de los menús pueden cambiar.")));
+export const spendGuide = (name, open) => h("details", { open }, h("summary", {}, "Cómo sacar este archivo"), guide("spend", ELSEWHERE[name] ?? OTHER_WAY));
 
 /** Empty file with every date, to fill in by hand. */
-export function template(channels) {
-  const head = ["fecha", "ventas", "promocion", ...channels.map((name) => `${name}_gasto`)];
+export function template(columns, name) {
+  const head = ["fecha", ...columns];
   const rows = [head.join(";")];
   for (const day = new Date(firstDay); day <= lastDay; day.setDate(day.getDate() + 1)) rows.push(iso(day) + ";".repeat(head.length - 1));
-  return h("a", { className: "button", download: "plantilla-ventas.csv", href: `data:text/csv;charset=utf-8,${encodeURIComponent(`\ufeff${rows.join("\r\n")}\r\n`)}` }, icon("download"), "Descargar plantilla");
+  return h("a", { className: "button", download: name, href: `data:text/csv;charset=utf-8,${encodeURIComponent(`\ufeff${rows.join("\r\n")}\r\n`)}` }, icon("download"), "Descargar plantilla");
 }
 
-export const ownFile = (channels) => h("details", {}, h("summary", {}, "Si la tienda no usa Shopify"), h("div", { className: "guide stack" },
+export const ownFile = () => h("details", {}, h("summary", {}, "Si la tienda no usa Shopify"), h("div", { className: "guide stack" },
   h("p", {}, "Descarga esta plantilla, que ya trae todas las fechas, y rellénala con los datos de tu tienda o de tu programa de facturación. Se abre con Excel."),
   sheet(["Columna", "Qué poner", "¿Hace falta?"], [["fecha", "Ya viene puesta. Borra los días anteriores a la apertura de la tienda.", YES], ["ventas", "Las ventas de toda la tienda ese día, sin IVA y con las devoluciones restadas. No las que se atribuye cada plataforma.", YES],
-    ["promocion", "El descuento de ese día: 0,2 si fue del 20 %, y 0 si no hubo. Si no lo sabes, borra la columna.", GOOD], ...channels.map((name) => [`${name}_gasto`, BY_DAY, YES])], "words"),
-  h("p", { className: "soft small" }, "No dejes celdas vacías: la aplicación no sabría si es un 0 o un dato que falta."), h("div", {}, template(channels))));
+    ["promocion", "El descuento de ese día: 0,2 si fue del 20 %, y 0 si no hubo. Si no lo sabes, borra la columna.", GOOD]], "words"),
+  h("p", { className: "soft small" }, "No dejes celdas vacías: la aplicación no sabría si es un 0 o un dato que falta."), h("div", {}, template(["ventas", "promocion"], "plantilla-ventas.csv"))));
 
-export const addColumns = (channels) => h("details", {}, h("summary", {}, "Cómo añadir columnas al archivo de ventas"), h("div", { className: "guide stack" },
+export const addColumns = () => h("details", {}, h("summary", {}, "Otros datos que puedes añadir al archivo de ventas"), h("div", { className: "guide stack" },
   h("ol", { className: "help" }, ["Abre Excel con una hoja nueva y pulsa Datos > Desde texto/CSV. Así cada dato queda en su columna.", "Elige el archivo de ventas y pulsa Cargar.", "Escribe el título de la columna nueva a la derecha de la última, y debajo el dato de cada día.", "Guárdalo como libro de Excel y súbelo aquí en lugar del anterior."].map((step) => h("li", {}, step))),
-  sheet(["Columna", "Qué poner", "¿Hace falta?"], [...channels.map((name) => [`${name}_gasto`, BY_DAY, YES]),
-    ["sin_stock", "Qué parte del catálogo estaba agotada: 0,2 si faltaba el 20 %. Sale del historial de inventario. Si solo sabes las fechas, dilo en el paso Preguntas.", NO],
+  sheet(["Columna", "Qué poner", "¿Hace falta?"], [["sin_stock", "Qué parte del catálogo estaba agotada: 0,2 si faltaba el 20 %. Sale del historial de inventario. Si solo sabes las fechas, dilo en el paso Preguntas.", NO],
     ["precio_medio", "Precio medio de venta, si habéis subido o bajado precios. Al subirlo, elige «Otro dato que influye».", NO],
     ["web_visitas", "Visitas que llegan sin pagar, desde buscadores. Sale de Google Analytics, con fecha y sesiones del canal Organic Search. Solo si tienes todo el periodo y no usas Search Console.", NO]], "words")));
 
 const CHECKS = ["Usa las mismas fechas de inicio y de fin en todos los archivos.", "Pide siempre los datos por día. Un total por mes no sirve.", "No dejes fuera campañas pausadas, eliminadas ni cuentas antiguas: su gasto también vendió.",
-  "El gasto de un canal va en un solo sitio, en su informe o en el archivo de ventas, para no contarlo dos veces.", "No hace falta ningún dato personal. No subas nombres, correos ni direcciones."];
+  "El gasto de un canal va en un solo sitio, en su propio archivo o en el de ventas, para no contarlo dos veces.", "No hace falta ningún dato personal. No subas nombres, correos ni direcciones."];
 const NAMES_OF_FILES = { sales: "Ventas de la tienda", meta_ads: "Meta Ads", google_ads: "Google Ads", regions: "Ventas por zona", customers: "Clientes nuevos y los que repiten", profit: "Coste y beneficio", sales_channels: "Ventas por canal de venta", emails: "Email: campañas", email_flows: "Email: automáticos", search: "Search Console: todo", search_brand: "Search Console: solo la marca", trends: "Búsquedas de la marca" };
 
+const inSales = (form, name) => form.sales?.columns.some((role) => role.kind === "gasto" && identifier(role.name) === name);
+
 /** What this client needs, at a glance. */
-export function overview(form, columns) {
+export function overview(form, files) {
   const row = (kind, ready, needed) => [h("strong", {}, NAMES_OF_FILES[kind]), GUIDES[kind].brief, GUIDES[kind].detail.split(/[.:,] ?/)[0], GUIDES[kind].breakdown.replace(/\.$/, "").split(":")[0], ready ? "Subido" : needed ? "Falta" : "Opcional"];
   const required = ["sales", ...["meta_ads", "google_ads"].filter((name) => form.channels.includes(name) || form.sources[name])];
   const rows = required.map((kind) => row(kind, kind === "sales" ? form.sales : form.sources[kind], true));
   // One of the two files of each of these channels is enough.
   const free = Object.entries(FREE_FILES).filter(([name]) => form.channels.includes(name));
   for (const [, kinds] of free) rows.push(...kinds.map((kind, i) => { const line = row(kind, form.extras[kind], true); return !form.extras[kind] && (i || kinds.some((other) => form.extras[other])) ? [...line.slice(0, -1), GOOD] : line; }));
-  if (columns.length) rows.push([h("strong", {}, columns.map(label).join(", ")), "Gasto", "Una fila por día", "Una columna por canal, dentro del archivo de ventas", columns.every((name) => form.sales?.columns.some((role) => role.kind === "gasto" && role.column.toLowerCase().includes(name))) ? "Subido" : "Falta"]);
+  for (const name of files) rows.push([h("strong", {}, label(name)), GUIDES.spend.brief, "Una fila por día", ELSEWHERE[name]?.breakdown?.replace(/\.$/, "") ?? "Por día", form.sources[name] ? "Subido" : inSales(form, name) ? "En el archivo de ventas" : "Falta"]);
   const extra = Object.keys(NAMES_OF_FILES).filter((kind) => !["sales", "meta_ads", "google_ads", ...free.flatMap(([, kinds]) => kinds)].includes(kind)).map((kind) => row(kind, form.extras[kind], false));
   const head = ["Archivo", "Métricas", "Detalle", "Desglose", "Estado"];
   return [h("div", {}, h("h2", {}, "Qué archivos hacen falta"), h("p", { className: "soft" }, `Todo se sube en CSV. Pide los datos del ${spoken(firstDay)} al ${spoken(lastDay)}. Si no hay tanta historia, al menos dos años.`)),

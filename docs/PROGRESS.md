@@ -478,3 +478,19 @@ Datos en `docs/research/data/channel_prior_trial/` y `docs/research/data/google_
 
 **Sin comprobar**
 - Ningún texto de Shopify se ha ejecutado en una tienda real. Tampoco los pasos de Klaviyo, TikTok, Pinterest, LinkedIn, Microsoft, Amazon ni los informes por región. La pantalla lo dice donde toca.
+
+## Email, Search Console y gasto por canal (2027-01-01)
+
+**Hecho**
+- Email y Google Search Console se eligen como canales y tienen sus archivos en el paso Archivos. Solo las campañas de email cuentan en el cálculo; lo demás se guarda.
+- Cada canal sin informe conocido tiene su propio cuadro, con guía, plantilla cuando se rellena a mano, moneda, cambio y varias partes (`SourceConfig.platform = "other"`).
+- El lector suma las campañas de cada día y rechaza totales por semana o por mes, gasto sin fecha, días repetidos entre partes y un canal que llega por dos sitios.
+
+**Sin comprobar**
+- Los títulos de TikTok, Pinterest, LinkedIn, Microsoft y Amazon no salen de archivos reales. Si no se reconocen, la pantalla pide elegirlos.
+
+**Pruebas:** 417 de 417 pasan. `ruff` y `mypy` sin errores.
+
+**Resultados de email y Search Console**
+- `reporting/email.py` lee `email.json`, o lo calcula si el análisis es anterior. Si casi todos los envíos coinciden con promociones, dice «No concluyente» y no da cifra.
+- La tienda inventada de la demo lleva ahora envíos con efecto real y visitas de Search Console. Ningún dato es de un cliente.

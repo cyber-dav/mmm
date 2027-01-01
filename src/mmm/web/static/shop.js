@@ -84,6 +84,35 @@ export function profitPart(data) {
     table(["Canal", "Gasto", "Ventas que trajo", "Beneficio", "Ganó dinero"], profit.map((row) => [row.canal === "total" ? "Todos" : named(data.channels.find((c) => c.channel === row.canal)), cash(row.gasto), cash(row.ventas), brief(named_(row, "beneficio"), cash), `${number(100 * row.probabilidad)} de cada 100 veces`])));
 }
 
+// Campaigns by email: what they sold, without ROAS since nobody pays for each ad.
+export function emailPart(data) {
+  const { email } = data.shop;
+  if (!email) return null;
+  const cash = (value) => money(value, data.currency);
+  const intro = h("div", {}, h("h2", {}, "Campañas de email"), h("p", { className: "soft" }, "Lo que vendieron los envíos en todo el periodo. Ya está dentro de «Sin publicidad de pago», así que no hay que sumarlo."));
+  const claimed = email.atribuidas ? `La herramienta de correos se atribuye ${cash(email.atribuidas)}. Suele contar a quien abrió un correo, aunque fuese a comprar igual.` : null;
+  if (!email.fiable) return card(intro, h("p", {}, "No concluyente: casi todos los envíos coinciden con promociones o campañas, y no se puede saber cuál de las dos cosas vendió."),
+    claimed ? h("p", {}, claimed) : null, h("p", { className: "soft small" }, "Para medirlo, enviad alguna campaña en semanas normales, sin descuento."));
+  return card(intro, h("p", { className: "lead" }, `Trajeron ${estimate(named_(email, "ventas"), cash)}. De todo lo vendido, es el ${brief(named_(email, "porcentaje"), (value) => `${number(100 * value, 1)}\u00a0%`)}.`),
+    claimed ? h("p", {}, claimed) : null,
+    h("p", { className: "soft small" }, "No lleva ROAS ni presupuesto, porque no se paga por anuncio. En las pruebas con tiendas inventadas, la estimación se quedó corta un 20 % de media. Los correos automáticos no se cuentan: salen porque alguien ya visitó la tienda."));
+}
+
+// Free visits from Google. Only to look at: they do not enter the calculation.
+export function searchesPart(data) {
+  const known = (name) => (item) => item[name] !== null && item[name] !== undefined;
+  const all = data.shop.searches;
+  const parts = [{ key: "resto", name: "Búsquedas sin la marca", slot: 0 }, { key: "marca", name: "Búsquedas de la marca", slot: 9 }, { key: "todo", name: "Todas las búsquedas", slot: 9 }].filter((part) => all.some(known(part.key)));
+  const rows = all.filter((item) => parts.every((part) => known(part.key)(item)));
+  if (!parts.length || rows.length < 2) return null;
+  const visits = (value) => `${number(value, 0)} visitas`;
+  return card(h("div", {}, h("h2", {}, "Visitas gratis desde Google"), h("p", { className: "soft" }, "Clics de cada mes según Search Console. Es solo para mirar: no cambia el cálculo ni los consejos.")),
+    h("div", { className: "row" }, parts.map((part) => h("span", {}, key(part.slot), part.name))),
+    stack(rows.map((item) => ({ label: month(item.month), values: Object.fromEntries(parts.map((part) => [part.key, item[part.key]])), tip: [month(item.month), ...parts.map((part) => `${part.name}: ${visits(item[part.key])}`)].join("\n") })), parts, short, "Visitas gratis de cada mes desde Google"),
+    tableOf("Ver las cifras", ["Mes", ...parts.map((part) => part.name)], rows.map((item) => [month(item.month), ...parts.map((part) => number(item[part.key], 0))])),
+    h("p", { className: "soft small" }, "Si se metieran en el cálculo, podrían quitarles ventas a los anuncios: hay gente que busca la tienda en Google después de ver un anuncio en Meta."));
+}
+
 // Sales that a promotion only moves from one week to another.
 export function promotionsPart(data) {
   const { promotions } = data.shop;

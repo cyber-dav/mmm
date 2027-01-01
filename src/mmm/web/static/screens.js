@@ -1,7 +1,7 @@
 // Pages with the results of an analysis: what to do, where sales come from and what happened later.
 import { h, api, busy, go, base, select, field, key, amount, icon, notice, card, list, when } from "./core.js";
 import { number, money, percent, span, brief, estimate, both, big, short, track, reach, dotPile, stack, lines, curve, between } from "./charts.js";
-import { totalPart, mixPart, newcomersPart, profitPart, promotionsPart } from "./shop.js";
+import { totalPart, mixPart, newcomersPart, profitPart, promotionsPart, emailPart, searchesPart } from "./shop.js";
 
 const chosen = {}; // analysis that is open for each client
 const known = new Map(); // figures of each analysis, which never change
@@ -140,7 +140,7 @@ async function salesPage(state, body) {
   body.replaceChildren(...[top(state, data, () => salesPage(state, body)), card(h("div", {}, h("h2", {}, "De dónde vienen las ventas"), h("p", { className: "soft" }, "Cada barra es un mes. El color dice qué canal trajo esas ventas y el gris, las que habrían llegado sin publicidad de pago.")), bar, place, text),
     card(h("div", {}, h("h2", {}, "En todo el periodo"), h("p", { className: "soft" }, "Parte de las ventas que trajo cada canal. Pulsa una cifra para ver de dónde sale.")),
       h("div", { className: "advices" }, pieces.map((row) => h("div", { className: "line-up two" }, h("a", { className: "who", href: `#/cliente/${state.form.client}/canales/${row.c.channel}` }, named(row.c)), h("div", {}, track(row, limit, row.c.slot), figure(data, row.c.cards.share, row.c.slot)))))),
-    profitPart(data), newcomersPart(data), mixPart(data), promotionsPart(data),
+    profitPart(data), newcomersPart(data), mixPart(data), emailPart(data), promotionsPart(data), searchesPart(data),
     card(h("div", {}, h("h2", {}, "¿Se parece el cálculo a la realidad?"), h("p", { className: "soft" }, `La línea son las ventas reales y la banda, lo que el cálculo esperaba. Acierta en ${inside} de ${data.dates.length} ${plural(data.unit)}. Eso descarta errores gordos, pero no demuestra que el reparto entre canales sea exacto.`)),
       lines({ labels, axis: data.dates.map(month), real: data.sales, low: data.expected.low, high: data.expected.high, format: short, name: "Ventas reales y esperadas", tips: labels.map((text, i) => `${text}\nVentas: ${cash(data.sales[i])}\nEsperadas: ${brief(expected(i), cash)}`) }),
       tableOf("Ver las cifras", ["Fecha", "Ventas", "Esperadas"], labels.map((text, i) => [text, cash(data.sales[i]), brief(expected(i), cash)])))].flat().filter(Boolean));

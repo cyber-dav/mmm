@@ -6,10 +6,21 @@ from typing import Any
 import pandas as pd
 
 from mmm.ingest.join import SALES_CHANNELS
-from mmm.ingest.schema import DATE, GROSS_PROFIT, NEW_SALES, RETURNING_SALES, SALES
+from mmm.ingest.schema import (
+    CLICKS,
+    DATE,
+    GROSS_PROFIT,
+    NEW_SALES,
+    RETURNING_SALES,
+    SALES,
+    SEO,
+    SEO_BRAND,
+    SEO_GENERIC,
+)
 from mmm.models.pymc_marketing_model import PyMCMarketingMMM
 from mmm.optimization.margins import channel_profit, observed_margin
 from mmm.pipeline import total_run
+from mmm.reporting.email import email_facts
 from mmm.reporting.formats import channel_name
 from mmm.runs import CUSTOMERS, ZONE_PANEL, Run
 
@@ -36,6 +47,14 @@ def shop_facts(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         "profit": channel_profit(model, margin).to_dict("records") if margin is not None else None,
         "customers": _customers(run),
         "promotions": _promotions(run),
+        "email": email_facts(run, model),
+        "searches": _monthly(
+            table,
+            {
+                name: f"{column}_{CLICKS}"
+                for name, column in (("todo", SEO), ("marca", SEO_BRAND), ("resto", SEO_GENERIC))
+            },
+        ),
         "zones": run.read_json(ZONE_PANEL) if (run.folder / ZONE_PANEL).is_file() else None,
         "budget": total.to_dict() if total else None,
     }
