@@ -17,6 +17,7 @@ from mmm.evaluation.customers import (
     customers_reading,
     enough_history,
 )
+from mmm.evaluation.email import email_reading
 from mmm.evaluation.google import google_config, google_reading
 from mmm.evaluation.promotions import promotion_effects
 from mmm.evaluation.sensitivity import sensitivity, sensitivity_check
@@ -32,6 +33,7 @@ from mmm.reporting.report import build_report
 from mmm.runs import (
     BACKTEST,
     CUSTOMERS,
+    EMAIL,
     FIT,
     GOOGLE,
     OTHER_WAY,
@@ -68,6 +70,8 @@ def fit_run(config: ClientConfig, dataset: Dataset, runs_dir: Path, quick: bool)
         run.write_json(ZONE_PANEL, zones)
     if enough_history(dataset.table, config):
         run.write_json(CUSTOMERS, customers_reading(model, dataset.table, config))
+    if (email := email_reading(model, dataset.table)) is not None:
+        run.write_json(EMAIL, email)
     if config.dips:
         effects = promotion_effects(model)
         effects.to_csv(run.folder / "promotions.csv", index=False)

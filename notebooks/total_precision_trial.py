@@ -42,6 +42,7 @@ from mmm.synthetic.generator import SCENARIOS, _persistent
 # - categoryled: the same, when the advertising also moves those searches.
 # - brandcontrol: searches of the brand, which Meta also causes, as one more factor.
 # - mail: the shop also sends emails, more in promotions, and the model knows how many.
+# - mailpromo: the same, when it only sends them in promotions.
 # - mailunseen: it sends them and the model does not know.
 # - soft: as pulses, with a quarter of the usual spend or 1.75 times as much.
 # - zonesNN: all the channels off in some zones, with an error of NN % of what they sell.
@@ -65,6 +66,7 @@ STAGES: dict[str, tuple[tuple[int, ...], tuple[str, ...], tuple[str, ...]]] = {
         ),
         ("now", "pulses", "soft", "zones25", "pulses+zones25"),
     ),
+    "mailpromo": ((801, 802), ("base", "hidden_demand"), ("mailpromo",)),
     "mail": ((801, 802), ("base", "hidden_demand", "demand_driven"), ("mail", "mailunseen")),
     "seo": (
         (801, 802),
@@ -151,12 +153,14 @@ def with_brand_searches(shop: SyntheticData) -> SyntheticData:
     return with_factor(shop, "marca", values)
 
 
-def with_mail(shop: SyntheticData, seen: bool) -> SyntheticData:
+def with_mail(shop: SyntheticData, seen: bool, always: bool = True) -> SyntheticData:
     """Add campaigns by email: most weeks one or two, and two more in each promotion."""
     rng = np.random.default_rng([shop.seed, 26])
     weeks = len(shop.table)
     usual = rng.choice([0, 1, 2], weeks, p=[0.2, 0.5, 0.3])
     sends = usual + 2 * (shop.table["promocion"].to_numpy(dtype=float) > 0)
+    if not always:
+        sends = sends * (sends >= 2) * (shop.table["promocion"].to_numpy(dtype=float) > 0)
     people = 40_000 * np.linspace(0.7, 1.0, weeks) * sends * rng.lognormal(0, 0.05, weeks)
     sold = 16_000 * people / (people + 90_000)
     sold[1:] += 0.15 * sold[:-1]
@@ -233,6 +237,7 @@ def run(job: tuple[str, str, int], out: Path) -> None:
         "categoryled": partial(with_category, led=0.5),
         "brandcontrol": with_brand_searches,
         "mail": partial(with_mail, seen=True),
+        "mailpromo": partial(with_mail, seen=True, always=False),
         "mailunseen": partial(with_mail, seen=False),
     }
     for part, change in changes.items():
@@ -273,7 +278,7 @@ def run(job: tuple[str, str, int], out: Path) -> None:
             for j, channel in enumerate(model.channels)
         ],
     }
-    if "mail" in parts:
+    if {"mail", "mailpromo"} & set(parts):
         people = shop.table["correos_enviados"]
         sold = model.control_draws()["correos_enviados"] * float((people / people.max()).sum())
         result["mail"] = [float(shop.contributions["correo"].sum()), *np.quantile(sold, LEVEL)]
