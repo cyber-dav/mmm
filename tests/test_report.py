@@ -11,7 +11,7 @@ from mmm.config import BrandConfig, ClientConfig, load_config, save_config
 from mmm.evaluation.checks import Check
 from mmm.optimization.advice import Advice, ChannelAdvice, _zones_say
 from mmm.reporting.charts import curve, fit_lines, nice_ticks, ranges
-from mmm.reporting.formats import between, channel_name, compact, money, number, percent
+from mmm.reporting.formats import brief, channel_name, compact, money, number, percent
 from mmm.reporting.report import _advice, _budget, _logo, _status
 from mmm.reporting.words import phrases
 
@@ -28,7 +28,6 @@ def test_spanish_formats() -> None:
     assert [compact(v) for v in (0, 1.5, 20, 1500, 20_000, 2_500_000)] == [
         "0", "1,5", "20", "1,5 mil", "20 mil", "2,5 M",
     ]  # fmt: skip
-    assert between("1 %", "1 %") == "1 %"
     assert channel_name("meta_ads") == "Meta"
     assert channel_name("canal_nuevo") == "Canal nuevo"
 
@@ -87,6 +86,7 @@ def test_blocked_budgets_never_show_amounts(verdict: str, text: str, shows_amoun
         "canal": "meta_ads",
         "gasto_actual": 1000,
         "gasto_nuevo": 1500,
+        "cambio": 15,
         "cambio_minimo": 10,
         "cambio_maximo": 20,
     }
@@ -150,3 +150,15 @@ def test_zones_are_mentioned_only_when_they_add_something() -> None:
     ranges = {"a": (1.0, 4.0), "b": (0.0, 2.0), "c": (0.0, 2.0), "d": (1.0, 4.0)}
     said = _zones_say(alone, both, ranges, 2.5)
     assert said == {"a": "cambia", "b": "cambia", "c": "coincide"}
+
+
+@pytest.mark.parametrize(
+    ("ends", "text"),
+    [
+        (("32 %", "22 %", "46 %"), "32 % (22 a 46 %)"),
+        (("4,0", "1,2", "6,7"), "4,0 (1,2 a 6,7)"),
+        (("1 €", "1 €", "1 €"), "1 €"),
+    ],
+)
+def test_the_best_estimate_goes_before_its_range(ends: tuple[str, str, str], text: str) -> None:
+    assert brief(*ends) == text

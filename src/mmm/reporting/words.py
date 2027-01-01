@@ -8,7 +8,7 @@ from mmm.config import ClientConfig
 from mmm.optimization.advice import FIRST_STEP, Advice, ChannelAdvice
 from mmm.optimization.experiments import ERROR
 from mmm.optimization.profit import LOSES
-from mmm.reporting.formats import channel_name, money, number, percent
+from mmm.reporting.formats import channel_name, money, number, percent, span
 
 DESIGNS = {
     "apagar": "Apaga ese canal en la mitad de las zonas durante al menos cuatro semanas, déjalo "
@@ -91,8 +91,9 @@ def phrases(config: ClientConfig, c: ChannelAdvice, needed: float | None) -> Phr
             certainty = (
                 "Seguridad limitada: los datos apuntan ahí, pero puede fallar sin un experimento"
             )
-    low, high = (number(x, 1) for x in c.next_euro)
-    why = f"Según el cálculo, un {coin(config)} más traería entre {low} y {high} en ventas."
+    ends = span(*(number(x, 1) for x in c.next_euro))
+    likely = f"{ends} " if c.likely is None else f"{number(c.likely, 1)} (rango de {ends}) "
+    why = f"Según el cálculo, un {coin(config)} más traería {likely}en ventas."
     if c.pays is not None and needed is not None:
         why += f" Con tu margen hacen falta {number(needed, 1)} para no perder"
         if c.zones == "cambia" and c.pays == LOSES:

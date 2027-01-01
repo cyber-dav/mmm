@@ -417,7 +417,7 @@ class Api:
             run=run,
             spend=spend,
             usual=usual,
-            sales=result.gain[1:],
+            sales=(*result.gain[1:], result.gain[0]),
             profit=_profit(result, found.config().margin),
         )
         self.space.save_plans(client, [plan, *self.space.load_plans(client)])
@@ -482,7 +482,7 @@ class Api:
             "seen": f"{last:%Y-%m-%d}",
             "dates": [f"{date:%Y-%m-%d}" for date in found.dates],
             "sales": [round(value) for value in found.sales],
-            "expected": [[round(low), round(high)] for low, high in found.expected],
+            "expected": [[round(value) for value in ends] for ends in found.expected],
             "total": found.total and [round(value) for value in found.total],
             "effect": found.effect and [round(value) for value in found.effect],
             "visible": found.visible,
@@ -586,7 +586,7 @@ class Api:
         out = {"verdict": result.verdict, "reasons": result.reasons}
         if result.verdict == "bloqueado":  # numbers would be read as advice
             return out
-        _, low, high = result.gain
+        mid, low, high = result.gain
         profit = _profit(result, margin)
         if profit is not None:  # selling less can earn more, so profit decides
             out["reasons"] = [text for text in result.reasons if text not in (WORSE, UNSURE)]
@@ -597,12 +597,13 @@ class Api:
                 "name": channel_name(row["canal"]),
                 "before": money(row["gasto_actual"], currency),
                 "after": money(row["gasto_nuevo"], currency),
+                "mid": money(row["cambio"], currency),
                 "low": money(row["cambio_minimo"], currency),
                 "high": money(row["cambio_maximo"], currency),
                 "slot": i + 1 if i < 8 else 0,
                 "amounts": [row["gasto_actual"], row["gasto_nuevo"]],
                 "channel": row["canal"],
-                "change": [row["cambio_minimo"], row["cambio_maximo"]],
+                "change": [row["cambio_minimo"], row["cambio_maximo"], row["cambio"]],
             }
             for i, row in enumerate(result.channels.to_dict("records"))
         ]
@@ -611,7 +612,7 @@ class Api:
             "high": money(high, currency),
             "probability": percent(result.probability),
             "chance": result.probability,
-            "sales": [low, high],
+            "sales": [low, high, mid],
             "profit": profit,
             "channels": rows,
         }
@@ -629,12 +630,13 @@ def _unused_dates(form: ClientForm, dataset: Dataset) -> list[str]:
     ]
 
 
-def _profit(result: Any, margin: float | None) -> tuple[float, float] | None:
-    """Change in profit per period: what the extra sales leave, less the extra spend."""
+def _profit(result: Any, margin: float | None) -> tuple[float, float, float] | None:
+    """Ends and best estimate of the change in profit, once the extra spend is paid."""
     if margin is None:
         return None
     extra = float((result.channels["gasto_nuevo"] - result.channels["gasto_actual"]).sum())
-    return result.gain[1] * margin - extra, result.gain[2] * margin - extra
+    mid, low, high = (value * margin - extra for value in result.gain)
+    return low, high, mid
 
 
 def _amount(value: Any) -> float | None:

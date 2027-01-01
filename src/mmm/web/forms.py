@@ -212,9 +212,10 @@ class Plan(StrictModel):
     run: str
     spend: dict[str, float]
     usual: dict[str, float]
-    # Expected change in sales per period, and in profit if the margin is known.
-    sales: tuple[float, float]
-    profit: tuple[float, float] | None = None
+    # Lowest, highest and likeliest change in sales per period, and in profit if the margin is
+    # known. Plans of earlier versions do not have the likeliest one.
+    sales: tuple[float, float, float] | tuple[float, float]
+    profit: tuple[float, float, float] | tuple[float, float] | None = None
     # First day of a plan that is being carried out. Without it, it is only an idea.
     start: dt.date | None = None
 

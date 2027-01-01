@@ -159,6 +159,8 @@ KINDS: dict[ExtraKind, Kind] = {
         {
             DATE: (
                 "message_send_date_time",
+                "fecha_y_hora_de_envio_de_mensaje",
+                "fecha_y_hora_de_envio_del_mensaje",
                 "send_date",
                 "send_time",
                 "fecha_de_envio",

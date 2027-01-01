@@ -17,14 +17,14 @@ from mmm.optimization.advice import ChannelAdvice, advice
 from mmm.optimization.budget import usual_plan
 from mmm.optimization.profit import pooled
 from mmm.reporting import cards
-from mmm.reporting.formats import between, channel_name, number
+from mmm.reporting.formats import channel_name, estimate, number
 from mmm.reporting.shop import shop_facts
 from mmm.reporting.words import caution, coin, experiment_words, headline, phrases, unit
 from mmm.runs import GOOGLE, Run
 
 RESULTS = "results.json"
 # Raise it when the content changes, so that runs already made are read again.
-VERSION = 2
+VERSION = 3
 # Points of each curve, up to half again the highest spend seen.
 CURVE = np.linspace(0, 1.5, 31)
 VALUE = "valor"
@@ -74,7 +74,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         claimed = _claimed(table, name)
         roas = average[:, j]
         shown = {
-            "share": cards.share_card(origin, c, decision, _ends(part), part / sales.sum()),
+            "share": cards.share_card(origin, c, decision, part, part / sales.sum()),
             "roas": cards.average_card(origin, c, decision, roas, given.break_even, claimed),
             "next": cards.next_card(
                 origin, c, given, marginal[:, j], (float(amounts.min()), float(amounts.max()))
@@ -82,12 +82,13 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
             "lag": cards.lag_card(origin, c, carry[:, j, 0]),
         }
         if name in google:
-            low, high = (number(x, 1) for x in google[name]["next"])
+            low, high, mid = (number(x, 1) for x in google[name]["next"])
             shown["next"] = replace(
                 shown["next"],
                 read=f"{shown['next'].read} Hay un segundo cálculo solo para Google, que tiene en "
-                f"cuenta cuánta gente busca la tienda por su nombre: da {between(low, high)}. Para "
-                "Google fíjate más en ese, porque el general suele darle ventas de más.",
+                "cuenta cuánta gente busca la tienda por su nombre: da "
+                f"{estimate(mid, low, high)}. Para Google fíjate más en ese, "
+                "porque el general suele darle ventas de más.",
             )
         channels.append(
             {
@@ -147,6 +148,7 @@ def build_results(run: Run, model: PyMCMarketingMMM) -> dict[str, Any]:
         "dates": [f"{date:%Y-%m-%d}" for date in dates],
         "sales": _round(sales),
         "expected": {
+            "mid": _round(expected["media"].to_numpy()),
             "low": _round(expected["minimo"].to_numpy()),
             "high": _round(expected["maximo"].to_numpy()),
         },
@@ -220,7 +222,7 @@ def _google(run: Run) -> dict[str, Any]:
         return {}
     return {
         row["canal"]: {
-            key: [round(row[f"{metric}_minimo"], 3), round(row[f"{metric}_maximo"], 3)]
+            key: [round(row[f"{metric}{end}"], 3) for end in ("_minimo", "_maximo", "")]
             for key, metric in (("next", "roas_marginal"), ("roas", "roas"))
         }
         for row in reading["channels"]
@@ -234,7 +236,8 @@ def _without_advice(model: PyMCMarketingMMM) -> list[ChannelAdvice]:
     out = []
     for name, draws in zip(model.channels, marginal.T, strict=True):
         now = float(usual[name])
-        out.append(ChannelAdvice(name, "mantener", None, now, now, now, _ends(draws)))
+        mid, low, high = interval(draws)
+        out.append(ChannelAdvice(name, "mantener", None, now, now, now, (low, high), likely=mid))
     return out
 
 
@@ -254,11 +257,6 @@ def _factor(name: str) -> str:
     return (
         "el día de la semana" if name.startswith("dia_") else FACTORS.get(name, channel_name(name))
     )
-
-
-def _ends(draws: Array) -> tuple[float, float]:
-    _, low, high = interval(draws)
-    return low, high
 
 
 def _range(draws: Array, digits: int = 0) -> dict[str, float]:

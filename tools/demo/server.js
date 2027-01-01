@@ -78,7 +78,7 @@ const { fetch, location } = await (async () => {
       const low = Math.floor(place);
       return sorted[low] + (place - low) * ((sorted[low + 1] ?? sorted[low]) - sorted[low]);
     };
-    return [at(0.05), at(0.95)];
+    return [at(0.05), at(0.95), sum(values) / values.length];
   }
 
   function money(value) {
@@ -94,15 +94,15 @@ const { fetch, location } = await (async () => {
       const [after, before] = [sales(j, plan[j]), sales(j, usual[j])];
       const change = after.map((value, i) => value - before[i]);
       change.forEach((value, i) => { total[i] += value; });
-      const [low, high] = interval(change);
-      return { channel: name, change: [low, high], name: NAMES[name], before: money(usual[j]), after: money(plan[j]), low: money(low), high: money(high),
+      const [low, high, mid] = interval(change);
+      return { channel: name, change: [low, high, mid], mid: money(mid), name: NAMES[name], before: money(usual[j]), after: money(plan[j]), low: money(low), high: money(high),
         slot: j + 1, amounts: [usual[j], plan[j]] };
     });
-    const [low, high] = interval(total);
+    const [low, high, mid] = interval(total);
     const reasons = [];
     // Selling less can earn more, so profit decides.
     const extra = sum(plan) - sum(usual);
-    const profit = [low, high].map((value) => value * data.form.margin - extra);
+    const profit = [low, high, mid].map((value) => value * data.form.margin - extra);
     const verdict = profit[0] > 0 ? "recomendado" : profit[1] < 0 ? "desaconsejado" : "no concluyente";
     const beyond = curve.channels.filter((_, j) => plan[j] > curve.highest[j]);
     if (beyond.length) reasons.push(`Gasto nunca visto en ${beyond.join(", ")}: el resultado es una suposición`);
@@ -113,7 +113,7 @@ const { fetch, location } = await (async () => {
       reasons.push("El plan sube Google, y este reparto usa el cálculo general, que suele darle ventas de más. Compáralo con el cálculo propio de Google antes de mover dinero");
     }
     const chance = total.filter((value) => value > 0).length / count;
-    return { verdict, reasons, low: money(low), high: money(high), probability: `${Math.round(100 * chance)} %`, chance, sales: [low, high], profit, channels };
+    return { verdict, reasons, low: money(low), high: money(high), probability: `${Math.round(100 * chance)} %`, chance, sales: [low, high, mid], profit, channels };
   }
 
   const checked = (value) => {
@@ -489,15 +489,19 @@ const { fetch, location } = await (async () => {
     say.timer = setTimeout(() => { toast.hidden = true; }, 6000);
   }
 
+  async function keep(file) {
+    const saver = await Promise.race([window.claude?.use?.("downloads"), new Promise((done) => setTimeout(done, 3000))]);
+    if (!saver) return say("Aquí no se puede descargar. En la aplicación de tu ordenador, sí.");
+    try { await saver.save(file); } catch { say("No se ha descargado el archivo."); }
+  }
+
   async function download(path) {
     const [, , , client, , run] = path.split("?")[0].split("/");
     const shop = memory.shops[decodeURIComponent(client)];
-    const saver = await Promise.race([window.claude?.use?.("downloads"), new Promise((done) => setTimeout(done, 3000))]);
-    if (!saver) return say("Aquí no se puede descargar. En la aplicación de tu ordenador, sí.");
     const file = path.includes("/tables")
       ? { filename: `tablas-${shop.form.client}.xlsx`, data: new Blob([Uint8Array.from(atob(recorded(run).tables), (c) => c.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }) }
       : { filename: `informe-${shop.form.client}.html`, data: recorded(run).report.replace(/<link rel="stylesheet"[^>]*>/, "") };
-    try { await saver.save(file); } catch { say("No se ha descargado el archivo."); }
+    await keep(file);
   }
 
   // No file is ever opened here: choosing one loads the invented one.
@@ -516,6 +520,9 @@ const { fetch, location } = await (async () => {
     if (address.startsWith("#/")) {
       event.preventDefault();
       location.hash = address;
+    } else if (address.startsWith("data:text/csv")) {
+      event.preventDefault();
+      keep({ filename: link.download, data: new Blob([decodeURIComponent(address.slice(address.indexOf(",") + 1))], { type: "text/csv" }) });
     } else if (address.includes("?download=1")) {
       event.preventDefault();
       download(address);

@@ -10,7 +10,20 @@ export function money(value, currency) {
   return `${number(Math.round(value / step) * step)}\u00a0${SYMBOLS[currency] ?? currency}`;
 }
 export const percent = (value) => `${number(100 * value)}\u00a0%`;
-export const span = (low, high, format) => (format(low) === format(high) ? format(low) : `${format(low)} a ${format(high)}`);
+// The unit goes only once: 22 a 46 %.
+export function span(low, high, format) {
+  const [a, b] = [format(low), format(high)];
+  const unit = b.slice(b.lastIndexOf("\u00a0"));
+  return a === b ? a : `${b.includes("\u00a0") && a.endsWith(unit) ? a.slice(0, -unit.length) : a} a ${b}`;
+}
+// Ranges come as { low, mid, high } or [low, high, mid]. Plans of earlier versions have no mid.
+const ends = (range) => (Array.isArray(range) ? range : [range.low, range.high, range.mid]);
+const only = (range, format) => { const [low, high, mid] = ends(range); return mid === undefined || format(low) === format(high); };
+// Best estimate first and then its range: for tables, for sentences and for big figures.
+export const brief = (range, format) => (only(range, format) ? span(...ends(range).slice(0, 2), format) : `${format(ends(range)[2])} (${span(...ends(range).slice(0, 2), format)})`);
+export const estimate = (range, format, after = "") => (only(range, format) ? span(...ends(range).slice(0, 2), format) + after : `${format(ends(range)[2])}${after}, con un rango de ${span(...ends(range).slice(0, 2), format)}`);
+export const both = (value, text) => [h("span", {}, value), value === text || !text ? null : text.split(". ").map((line, i) => h("span", { className: "range" }, i ? line : `Rango: ${line}`))];
+export const big = (range, format) => (only(range, format) ? span(...ends(range).slice(0, 2), format) : both(format(ends(range)[2]), span(...ends(range).slice(0, 2), format)));
 export function short(value) {
   for (const [size, unit] of [[1e6, " M"], [1e3, " mil"]]) {
     if (Math.abs(value) >= size) return number(value / size, Math.abs(value / size) >= 100 || Number.isInteger(value / size) ? 0 : 1) + unit;
